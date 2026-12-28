@@ -30,7 +30,8 @@ html.mini, html.mini body { background: none; overflow: hidden; }
 app-mini { --tone: var(--sheet); position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s2); height: 100%; padding: var(--s3); border: 1px solid var(--edge); border-radius: var(--widget); background: var(--tone); cursor: move; }
 app-mini.running { --tone: var(--amber); }
 app-mini.break { --tone: var(--amber-dim); }
-app-mini.glass { border-color: var(--glint); background: color-mix(in srgb, var(--tone) var(--glass), transparent); }
+/* Here Windows cuts the corners and draws the edge. */
+app-mini.glass { border-color: transparent; border-radius: 0; background: color-mix(in srgb, var(--tone) var(--glass), transparent); }
 app-mini .dial { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); width: 10rem; min-height: 0; }
 app-mini .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 app-mini circle { fill: none; stroke: var(--ink); stroke-width: 6; transform: rotate(-90deg); transform-origin: center; }

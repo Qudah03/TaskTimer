@@ -53,7 +53,6 @@
   --widget: 8px;
   --round: 1.125rem;
   --glass: 72%;
-  --glint: rgb(255 255 255 / 0.6);
   --quick: 120ms ease-out;
 }
 @media (max-width: 40rem) {
