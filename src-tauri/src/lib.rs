@@ -2,6 +2,7 @@ mod db;
 mod export;
 mod import;
 mod lang;
+mod mini;
 mod parse;
 
 use chrono::{Local, NaiveDate};
@@ -10,7 +11,7 @@ use import::{Mapping, Opened, Summary};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 struct Store(Mutex<Db>);
 
@@ -19,6 +20,9 @@ impl Store {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 }
+
+/// Holds the full window's place while the corner bar is showing.
+struct Bar(Mutex<Option<mini::Full>>);
 
 type S<'a> = State<'a, Store>;
 
@@ -181,6 +185,21 @@ fn export_entries(s: S, path: PathBuf, from: String, to: String) -> Res<()> {
     export::write(&path, &entries, lang::german())
 }
 
+#[tauri::command]
+fn set_mini(s: S, bar: State<Bar>, window: WebviewWindow, on: bool, zoom: f64) -> Res<()> {
+    let mut full = bar.0.lock().unwrap_or_else(|p| p.into_inner());
+    let fail = |e: tauri::Error| t!("The window could not be changed: {e}", "Das Fenster ließ sich nicht ändern: {e}");
+    match (on, full.is_some()) {
+        (true, false) => *full = Some(mini::shrink(&window, &s.get(), zoom).map_err(fail)?),
+        (false, true) => {
+            mini::grow(&window, &s.get(), full.as_ref().unwrap()).map_err(fail)?;
+            *full = None;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn beat(app: &AppHandle) {
     let changed = app.state::<Store>().get().atomic(|db| db.heartbeat(now(), &today()));
     if matches!(changed, Ok(true)) {
@@ -204,6 +223,7 @@ pub fn run() {
             let db = Db::open(&dir.join("stint.db"))?;
             lang::set_german(db.setting("lang")?.as_deref() == Some("de"));
             app.manage(Store(Mutex::new(db)));
+            app.manage(Bar(Mutex::new(None)));
             let handle = app.handle().clone();
             beat(&handle);
             std::thread::spawn(move || loop {
@@ -215,7 +235,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_state, get_day, get_projects, get_entries, start_timer, pause_timer, resume_timer, stop_timer,
             resolve_gap, set_line, set_time, delete_line, set_work_start, set_break, set_lang, set_prefill,
-            add_project, add_task, rename, set_archived, delete_unused, open_import, run_import, export_entries
+            add_project, add_task, rename, set_archived, delete_unused, open_import, run_import, export_entries,
+            set_mini
         ])
         .run(tauri::generate_context!())
         .expect("Stint could not start");

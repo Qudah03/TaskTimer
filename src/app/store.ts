@@ -85,6 +85,8 @@ export class Store {
   readonly day = signal<Day | null>(null);
   readonly projects = signal<Project[]>([]);
   readonly error = signal('');
+  /** The window is shrunk to the bar in the corner. */
+  readonly mini = signal(false);
   /** Goes up whenever recorded data changed, so open reports reload. */
   readonly revision = signal(0);
 
@@ -123,6 +125,16 @@ export class Store {
 
   setLang(lang: Lang) {
     return this.run('set_lang', { lang });
+  }
+
+  async setMini(on: boolean) {
+    try {
+      const zoom = window.devicePixelRatio / (await getCurrentWindow().scaleFactor());
+      await invoke('set_mini', { on, zoom });
+      this.mini.set(on);
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   name(of: { project: string; task: string }) {
