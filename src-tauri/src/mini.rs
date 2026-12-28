@@ -111,6 +111,7 @@ pub fn glass(w: &WebviewWindow, on: bool) -> bool {
         DwmEnableBlurBehindWindow(window.0, &BlurBehind { flags: 3, enable: on.into(), region, on_maximized: 0 });
         DeleteObject(region);
     }
+    hide_scroll_corner(window.0, on);
     let set = |attribute, value: i32| unsafe { DwmSetWindowAttribute(window.0, attribute, &value, 4) == 0 };
     // Acrylic and round corners, or nothing and the system's own choice.
     let (backdrop, corners) = if on { (3, 2) } else { (1, 0) };
@@ -119,6 +120,44 @@ pub fn glass(w: &WebviewWindow, on: bool) -> bool {
     let _ = w.set_shadow(done || !on);
     let _ = w.set_background_color(Some(if on { CLEAR } else { PAPER }));
     done
+}
+
+/// WebView2 has a window behind the page with room for scroll bars it never shows.
+/// Windows paints the corner between them white, which would shine through.
+#[cfg(windows)]
+fn hide_scroll_corner(window: *mut std::ffi::c_void, hide: bool) {
+    use std::ffi::c_void;
+    type Each = unsafe extern "system" fn(*mut c_void, isize) -> i32;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn EnumChildWindows(parent: *mut c_void, each: Each, hide: isize) -> i32;
+        fn GetClassNameW(window: *mut c_void, name: *mut u16, max: i32) -> i32;
+        fn GetWindowLongW(window: *mut c_void, index: i32) -> i32;
+        fn SetWindowLongW(window: *mut c_void, index: i32, value: i32) -> i32;
+        fn SetWindowPos(window: *mut c_void, after: *mut c_void, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
+        fn RedrawWindow(window: *mut c_void, area: *const c_void, region: *mut c_void, flags: u32) -> i32;
+    }
+    unsafe extern "system" fn each(window: *mut c_void, hide: isize) -> i32 {
+        const STYLE: i32 = -16;
+        const SCROLL_BARS: i32 = 0x0030_0000;
+        let mut name = [0u16; 64];
+        // SAFETY: the window comes from EnumChildWindows and `name` holds 64 characters.
+        unsafe {
+            let length = GetClassNameW(window, name.as_mut_ptr(), 64).max(0) as usize;
+            if String::from_utf16_lossy(&name[..length]) == "Chrome_RenderWidgetHostHWND" {
+                let style = GetWindowLongW(window, STYLE);
+                SetWindowLongW(window, STYLE, if hide != 0 { style & !SCROLL_BARS } else { style | SCROLL_BARS });
+                // Only the frame changed: not size, place, order or focus.
+                SetWindowPos(window, std::ptr::null_mut(), 0, 0, 0, 0, 0x37);
+            }
+        }
+        1
+    }
+    // SAFETY: `each` matches the expected signature; redrawing erases a corner already painted.
+    unsafe {
+        EnumChildWindows(window, each, hide.into());
+        RedrawWindow(window, std::ptr::null(), std::ptr::null_mut(), 0x85);
+    }
 }
 
 #[cfg(not(windows))]
