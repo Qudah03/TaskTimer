@@ -81,3 +81,7 @@ One file, `stint.db`, on this computer only. To back up, copy it while Stint is 
 | `src/app/day.ts`, `row.ts`, `ruler.ts` | Day sheet |
 | `src/app/timesheet.ts`, `projects.ts`, `import.ts` | The other tabs |
 | `src/styles/` | The design system, explained in [DESIGN.md](DESIGN.md) |
+
+## License
+
+[MIT](LICENSE). The Barlow font in `src/fonts/` has its own license, the SIL Open Font License.
