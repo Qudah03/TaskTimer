@@ -63,6 +63,9 @@ jobs:
           $app.Refresh()
           $window = $app.MainWindowHandle
           function Press($name) {
+            # A press right after the first look at the window can get lost.
+            [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Out-Null
+            Start-Sleep 1
             $is = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
             foreach ($i in 1..20) {
               $b = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', $is)
