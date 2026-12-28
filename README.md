@@ -1,1 +1,61 @@
-# TaskTimer
+# Stint
+
+A desktop time tracker: a sheet of rows per day, each with a project, a task, a
+note and a timer. Rust and SQLite behind an Angular interface, held together by
+[Tauri](https://tauri.app).
+
+## Run it
+
+You need [Node 22+](https://nodejs.org), [Rust](https://rustup.rs) and the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system. On Windows
+those are the Visual Studio C++ build tools; WebView2 is already part of Windows 11.
+
+```bash
+npm install
+npm run app        # development, reloads as you edit
+npm run app:build  # installer, in src-tauri/target/release/bundle
+```
+
+Tests:
+
+```bash
+npm test
+npm run build && cd src-tauri && cargo test   # the Rust side needs the built interface
+```
+
+## How time is kept
+
+- Starting a row writes the start time to the database; stopping writes the end. Nothing is
+  counted in memory, so a crash loses nothing.
+- One row runs at a time. Starting another stops the first. Pause records a break.
+- If Stint was closed or the computer slept for over 3 minutes with the timer on, it asks whether
+  to count that time.
+- Work that runs past midnight stays on the day it started.
+- Typing over a row's time keeps the start and end times and stores the difference.
+
+## Import and export
+
+Reads `.csv`, `.tsv`, `.xlsx`, `.xls`, `.xlsm`, `.xlsb` and `.ods`. Column names are recognised in
+English and German and can be changed before importing. Plain numbers in the time column are hours
+(`1.5` or `1,5`); `1:30`, `1h 30m` and `90 min` also work. Entries already recorded are skipped, so
+importing the same file twice is safe. Exports can be imported again.
+
+## Where the data is
+
+One file, `stint.db`, on this computer only. To back up, copy it while Stint is closed.
+
+- Windows: `%APPDATA%\app.stint.desktop\`
+- macOS: `~/Library/Application Support/app.stint.desktop/`
+- Linux: `~/.local/share/app.stint.desktop/`
+
+## Where the code is
+
+| Path | What it does |
+|---|---|
+| `src-tauri/src/db.rs` | Tables, timer rules, projects, reports |
+| `src-tauri/src/parse.rs` | Reading durations, dates and times |
+| `src-tauri/src/import.rs`, `export.rs` | CSV and Excel |
+| `src-tauri/src/lib.rs` | Commands the interface can call |
+| `src/app/store.ts` | Shared state; every change goes through here |
+| `src/app/day.ts`, `row.ts`, `timeline.ts` | Day sheet |
+| `src/app/timesheet.ts`, `projects.ts`, `import.ts` | The other tabs |

@@ -1,0 +1,29 @@
+[package]
+name = "stint"
+version = "0.1.0"
+description = "Desktop time tracker for projects and tasks"
+edition = "2021"
+
+[lib]
+name = "stint_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-single-instance = "2.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+calamine = { version = "0.41", features = ["chrono"] }
+rust_xlsxwriter = { version = "0.107", features = ["chrono"] }
+csv = "1.4"
+encoding_rs = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+
+[profile.release]
+strip = true
+lto = "thin"

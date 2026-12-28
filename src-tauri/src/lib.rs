@@ -1,0 +1,217 @@
+mod db;
+mod export;
+mod import;
+mod parse;
+
+use chrono::{Local, NaiveDate};
+use db::{AppState, Day, Db, Entry, Kind, Project, Res};
+use import::{Mapping, Opened, Summary};
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+struct Store(Mutex<Db>);
+
+impl Store {
+    fn get(&self) -> MutexGuard<'_, Db> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+type S<'a> = State<'a, Store>;
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn today() -> String {
+    Local::now().format("%Y-%m-%d").to_string()
+}
+
+fn check_day(day: &str) -> Res<()> {
+    match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
+        Ok(d) if d.format("%Y-%m-%d").to_string() == day => Ok(()),
+        _ => Err("That is not a valid date.".into()),
+    }
+}
+
+fn typed_duration(text: &str) -> Res<i64> {
+    parse::duration(text).ok_or_else(|| "Type a time like 1:30 or 1.5.".into())
+}
+
+#[tauri::command]
+fn get_state(s: S) -> Res<AppState> {
+    s.get().state(now(), &today())
+}
+
+#[tauri::command]
+fn get_day(s: S, day: String) -> Res<Day> {
+    check_day(&day)?;
+    let mut db = s.get();
+    if day == today() {
+        db.atomic(|db| db.prefill(&day))?;
+    }
+    db.day(&day)
+}
+
+#[tauri::command]
+fn get_projects(s: S) -> Res<Vec<Project>> {
+    s.get().projects()
+}
+
+#[tauri::command]
+fn get_entries(s: S, from: String, to: String) -> Res<Vec<Entry>> {
+    s.get().entries(&from, &to, now())
+}
+
+#[tauri::command]
+fn start_timer(s: S, day: String, position: i64) -> Res<()> {
+    s.get().atomic(|db| db.start(&day, position, now(), &today()))
+}
+
+#[tauri::command]
+fn pause_timer(s: S) -> Res<()> {
+    s.get().atomic(|db| db.pause(now()))
+}
+
+#[tauri::command]
+fn resume_timer(s: S) -> Res<()> {
+    s.get().atomic(|db| db.resume(now()))
+}
+
+#[tauri::command]
+fn stop_timer(s: S) -> Res<()> {
+    s.get().atomic(|db| db.stop(now()))
+}
+
+#[tauri::command]
+fn resolve_gap(s: S, keep: bool) -> Res<()> {
+    s.get().atomic(|db| db.resolve_gap(keep, now(), &today()))
+}
+
+#[tauri::command]
+fn set_line(s: S, day: String, position: i64, project_id: Option<i64>, task_id: Option<i64>, note: String) -> Res<()> {
+    check_day(&day)?;
+    s.get().atomic(|db| db.set_line(&day, position, project_id, task_id, &note))
+}
+
+#[tauri::command]
+fn set_time(s: S, day: String, position: i64, text: String) -> Res<()> {
+    check_day(&day)?;
+    let seconds = typed_duration(&text)?;
+    s.get().atomic(|db| db.set_seconds(&day, position, seconds))
+}
+
+#[tauri::command]
+fn delete_line(s: S, id: i64) -> Res<()> {
+    s.get().delete_line(id)
+}
+
+#[tauri::command]
+fn set_work_start(s: S, day: String, text: String) -> Res<()> {
+    check_day(&day)?;
+    let time = if text.trim().is_empty() {
+        None
+    } else {
+        let t = parse::time_of_day(&text).ok_or("Type a time of day like 09:00.")?;
+        Some(parse::hms(t)[..5].to_string())
+    };
+    s.get().set_work_start(&day, time.as_deref())
+}
+
+#[tauri::command]
+fn set_break(s: S, day: String, text: String) -> Res<()> {
+    check_day(&day)?;
+    let seconds = typed_duration(&text)?;
+    s.get().atomic(|db| db.set_break_seconds(&day, seconds))
+}
+
+#[tauri::command]
+fn set_rows(s: S, rows: i64) -> Res<()> {
+    s.get().set_setting("rows", &rows.clamp(1, 30).to_string())
+}
+
+#[tauri::command]
+fn set_prefill(s: S, on: bool) -> Res<()> {
+    s.get().set_setting("prefill", if on { "1" } else { "0" })
+}
+
+#[tauri::command]
+fn add_project(s: S, name: String) -> Res<i64> {
+    s.get().add_project(&name)
+}
+
+#[tauri::command]
+fn add_task(s: S, project_id: i64, name: String) -> Res<i64> {
+    s.get().add_task(project_id, &name)
+}
+
+#[tauri::command]
+fn rename(s: S, kind: Kind, id: i64, name: String) -> Res<()> {
+    s.get().rename(kind, id, &name)
+}
+
+#[tauri::command]
+fn set_archived(s: S, kind: Kind, id: i64, archived: bool) -> Res<()> {
+    s.get().set_archived(kind, id, archived)
+}
+
+#[tauri::command]
+fn delete_unused(s: S, kind: Kind, id: i64) -> Res<()> {
+    s.get().atomic(|db| db.delete_unused(kind, id))
+}
+
+#[tauri::command(async)]
+fn open_import(path: PathBuf, sheet: Option<String>) -> Res<Opened> {
+    import::open(&path, sheet.as_deref())
+}
+
+#[tauri::command(async)]
+fn run_import(s: S, path: PathBuf, sheet: Option<String>, mapping: Mapping, order: parse::DateOrder, commit: bool) -> Res<Summary> {
+    s.get().atomic(|db| import::run(db, &path, sheet.as_deref(), &mapping, order, now(), commit))
+}
+
+#[tauri::command(async)]
+fn export_entries(s: S, path: PathBuf, from: String, to: String) -> Res<()> {
+    let entries = s.get().entries(&from, &to, now())?;
+    export::write(&path, &entries)
+}
+
+fn beat(app: &AppHandle) {
+    let changed = app.state::<Store>().get().atomic(|db| db.heartbeat(now(), &today()));
+    if matches!(changed, Ok(true)) {
+        let _ = app.emit("changed", ());
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            app.manage(Store(Mutex::new(Db::open(&dir.join("stint.db"))?)));
+            let handle = app.handle().clone();
+            beat(&handle);
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(20));
+                beat(&handle);
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_state, get_day, get_projects, get_entries, start_timer, pause_timer, resume_timer, stop_timer,
+            resolve_gap, set_line, set_time, delete_line, set_work_start, set_break, set_rows, set_prefill,
+            add_project, add_task, rename, set_archived, delete_unused, open_import, run_import, export_entries
+        ])
+        .run(tauri::generate_context!())
+        .expect("Stint could not start");
+}
