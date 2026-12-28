@@ -49,6 +49,9 @@ The layout works from 320 px wide and at 300% zoom. Below 640 px, rows stack the
 and buttons keep only their icon, with the name still read out. Content stops widening at 1216 px.
 Check both languages: German runs longer.
 
+The corner bar is 408 by 52 px and grows with the zoom. It holds the clock, one list and at most three
+buttons; anything more belongs in the full window. It fills with amber like the band.
+
 ## Words
 
 Plain verbs, sentence case. A button says what happens and the result uses the same word. German uses

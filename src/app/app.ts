@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, injec
 import { Clock } from './clock';
 import { DaySheet } from './day';
 import { Icon } from './icon';
+import { Mini } from './mini';
 import { ImportPage } from './import';
 import { Projects } from './projects';
 import { Store, View } from './store';
@@ -10,10 +11,12 @@ import { clock, hm, isoDate, longDate } from './time';
 
 @Component({
   selector: 'app-root',
-  imports: [Clock, DaySheet, Icon, ImportPage, Projects, Timesheet],
+  imports: [Clock, DaySheet, Icon, ImportPage, Mini, Projects, Timesheet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (store.state()) {
+    @if (store.state() && store.mini()) {
+      <app-mini />
+    } @else if (store.state()) {
       <header>
         <nav>
           @for (v of views; track v) {
@@ -25,6 +28,7 @@ import { clock, hm, isoDate, longDate } from './time';
         <div class="lang" role="group" [attr.aria-label]="t().language">
           <button lang="en" title="English" [attr.aria-pressed]="store.lang() === 'en'" (click)="store.setLang('en')">EN</button>
           <button lang="de" title="Deutsch" [attr.aria-pressed]="store.lang() === 'de'" (click)="store.setLang('de')">DE</button>
+          <button class="plain shrink" [attr.aria-label]="t().smallWindow" [title]="t().smallWindow" (click)="store.setMini(true)"><app-icon name="shrink" /></button>
         </div>
       </header>
       <app-clock />
@@ -39,7 +43,7 @@ import { clock, hm, isoDate, longDate } from './time';
     }
 
     @if (store.error()) {
-      <div class="toast" role="alert">
+      <div class="toast" [class.fill]="store.mini()" role="alert">
         <span>{{ store.error() }}</span>
         <button class="plain" [attr.aria-label]="t().close" (click)="store.error.set('')"><app-icon name="close" /></button>
       </div>
@@ -77,6 +81,11 @@ export class App {
     effect(() => {
       const dialog = this.dialog().nativeElement;
       const show = !!this.gapText();
+      // The question needs the full window.
+      if (show && this.store.mini()) {
+        this.store.setMini(false);
+        return;
+      }
       if (show && !dialog.open) dialog.showModal();
       if (!show && dialog.open) dialog.close();
     });

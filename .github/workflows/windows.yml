@@ -56,6 +56,37 @@ jobs:
             }
           }
           if (!$lang) { throw 'The interface did not load' }
+          # Shrink to the corner bar and back, twice, by pressing the real buttons.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; }
+            public static class Win { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); }'
+          $app.Refresh()
+          $window = $app.MainWindowHandle
+          function Press($name) {
+            $is = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+            foreach ($i in 1..20) {
+              $b = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', $is)
+              if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; return }
+              Start-Sleep 1
+            }
+            throw "No button '$name'"
+          }
+          function Look($when) {
+            $r = [R]::new(); [Win]::GetWindowRect($window, [ref]$r) | Out-Null
+            $top = ([Win]::GetWindowLong($window, -20) -band 8) -ne 0
+            Write-Host "${when}: $($r.Rt - $r.L) x $($r.B - $r.T) at $($r.L), $($r.T), on top: $top"
+            @{ Width = $r.Rt - $r.L; Height = $r.B - $r.T; Top = $top }
+          }
+          $full = Look 'Full'
+          foreach ($i in 1..2) {
+            Press 'Shrink to a small bar'
+            $bar = Look 'Bar'
+            if ($bar.Height -gt 80 -or $bar.Width -gt 460 -or !$bar.Top) { throw 'The bar has the wrong shape' }
+            Press 'Open the full window'
+            $back = Look 'Full again'
+            if ($back.Width -ne $full.Width -or $back.Height -ne $full.Height -or $back.Top) { throw 'The full window did not come back' }
+          }
+
           $app.Refresh()
           "Started, language $lang, window '$($app.MainWindowTitle)', app itself $([int]($app.WorkingSet64 / 1MB)) MB"
           $app.CloseMainWindow() | Out-Null

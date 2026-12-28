@@ -6,6 +6,7 @@ nav { display: flex; gap: var(--s6); }
 nav button { gap: var(--s2); min-height: 2.75rem; padding: 0; border: 0; border-block: 3px solid transparent; border-radius: 0; background: none; color: var(--quiet); }
 nav button:hover:enabled { background: none; border-color: transparent; color: var(--ink); }
 nav button[aria-current], nav button[aria-current]:hover:enabled { color: var(--ink); border-bottom-color: var(--pine); }
+.lang .shrink { min-width: 1.75rem; margin-left: var(--s1); }
 .lang { display: flex; align-items: center; }
 .lang button { min-height: 1.75rem; padding: 0 var(--s2); border: 0; background: none; color: var(--quiet); font-size: var(--small); }
 .lang button[aria-pressed='true'] { background: var(--line); color: var(--ink); }
@@ -22,6 +23,16 @@ app-clock button.what:hover:enabled { background: none; text-decoration: underli
 app-clock.off .what span { color: var(--quiet); }
 app-clock.running button:not(.what, .primary), app-clock.break button:not(.primary) { background: none; border-color: var(--ink); }
 app-clock.running button:not(.what, .primary):hover, app-clock.break button:not(.primary):hover { background: var(--sheet); }
+
+/* The clock as a bar in the corner of the screen */
+app-mini { display: flex; align-items: center; gap: var(--s1); height: 100%; padding: 0 var(--s1) 0 0; border: 1px solid var(--ink); background: var(--sheet); }
+app-mini.running { background: var(--amber); }
+app-mini.break { background: var(--amber-dim); }
+app-mini .figure { align-self: stretch; display: flex; align-items: center; min-width: 5.5rem; padding-left: var(--s3); font: 600 1.5rem / 1 var(--figures); font-variant-numeric: tabular-nums; cursor: move; }
+app-mini select { flex: 1; width: 0; border-color: transparent; background-color: transparent; font-weight: 600; }
+app-mini button { flex: none; width: var(--control); padding: 0; }
+app-mini button:not(.primary) { border-color: transparent; background: none; color: var(--ink); }
+app-mini button:not(.primary):hover:enabled { border-color: var(--ink); background: none; }
 
 main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .page { display: block; padding-block: var(--s6) var(--s12); }
@@ -51,7 +62,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
   app-clock .inner { min-height: 3.25rem; }
   .page { padding-top: var(--s3); }
 }
-@media (max-width: 22rem) {
+@media (max-width: 25rem) {
   header { padding-inline: var(--s3); gap: var(--s2); }
   nav { gap: var(--s2); }
   nav button { font-size: var(--small); }

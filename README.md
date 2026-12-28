@@ -13,10 +13,16 @@ isn't signed yet, so Windows may warn: choose "More info", then "Run anyway".
 For IT, a silent install for all users, from an administrator prompt:
 
 ```bat
-Stint_0.1.0_x64-setup.exe /S /AllUsers
+Stint_0.2.0_x64-setup.exe /S /AllUsers
 ```
 
 Each person's hours stay in their own Windows account.
+
+## The corner bar
+
+The button at the top right shrinks Stint to a small bar in the corner of the screen that stays on top
+of other windows. It shows the clock, pauses, stops and continues it, and its list starts any of today's
+tasks. Drag it by the time; Stint remembers where you put it.
 
 ## Build it
 
@@ -77,6 +83,7 @@ One file, `stint.db`, on this computer only. To back up, copy it while Stint is 
 | `src-tauri/src/lib.rs` | Commands the interface can call |
 | `src/app/store.ts` | Shared state; every change goes through here |
 | `src/app/i18n.ts`, `src-tauri/src/lang.rs` | Texts in English and German |
+| `src/app/mini.ts`, `src-tauri/src/mini.rs` | The corner bar: what it shows, and shrinking the window |
 | `src/app/clock.ts` | The band that shows, pauses and stops the clock |
 | `src/app/day.ts`, `row.ts`, `ruler.ts` | Day sheet |
 | `src/app/timesheet.ts`, `projects.ts`, `import.ts` | The other tabs |
