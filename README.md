@@ -38,8 +38,8 @@ npm run build && cd src-tauri && cargo test   # the Rust side needs the built in
 ```
 
 Every push to `main` is built, installed and started on Windows by GitHub Actions. To publish a
-version, set it in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push
-a tag such as `v0.1.0`.
+version, set it in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then create a
+release with a tag such as `v0.1.0` on the Releases page. The installer is added when the build passes.
 
 ## How time is kept
 
