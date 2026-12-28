@@ -88,12 +88,24 @@ jobs:
           }
 
           # Nobody touches this machine, so with the limit at one minute Stint has to ask.
-          node -e "new (require('node:sqlite').DatabaseSync)(process.env.DB).exec(\"INSERT OR REPLACE INTO settings VALUES('idle','1')\")" 2>$null
+          $env:SQL = "INSERT OR REPLACE INTO settings VALUES('idle','1')"
+          node -e 'new (require(`node:sqlite`).DatabaseSync)(process.env.DB).exec(process.env.SQL)'
+          if ($LASTEXITCODE) { throw 'Could not set the idle limit' }
+          Add-Type 'using System; using System.Runtime.InteropServices; public struct LI { public uint Size, Time; }
+            public static class Input { [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LI i); [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);
+            public static int Idle() { var i = new LI { Size = 8 }; return GetLastInputInfo(ref i) ? (int)(unchecked((uint)Environment.TickCount - i.Time) / 1000) : -1; } }'
           Press 'Start'
-          $clock = [Diagnostics.Stopwatch]::StartNew()
-          Start-Sleep 60
-          foreach ($i in 1..3) { try { Press 'Leave it out'; break } catch { if ($i -eq 3) { throw } } }
-          Write-Host "Asked about idle time within $([int]$clock.Elapsed.TotalSeconds) seconds"
+          $asked = $false
+          foreach ($i in 1..12) {
+            Start-Sleep 10
+            $state = 0; [Input]::SHQueryUserNotificationState([ref]$state) | Out-Null
+            $env:SQL = "SELECT key, value FROM settings WHERE key IN ('idle','gap') UNION ALL SELECT 'running since', start FROM segments WHERE end IS NULL"
+            $rows = node -e 'console.log(JSON.stringify(new (require(`node:sqlite`).DatabaseSync)(process.env.DB).prepare(process.env.SQL).all()))' 2>$null
+            Write-Host "After $($i * 10) s: idle $([Input]::Idle()) s, screen state $state, $rows"
+            if ($rows -match '"gap"') { $asked = $true; break }
+          }
+          if (!$asked) { throw 'Stint did not notice the idle time' }
+          Press 'Leave it out'
 
           $app.Refresh()
           "Started, language $lang, window '$($app.MainWindowTitle)', app itself $([int]($app.WorkingSet64 / 1MB)) MB"
