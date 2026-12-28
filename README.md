@@ -4,6 +4,8 @@ A desktop time tracker: a sheet of rows per day, each with a project, a task, a
 note and a timer. In English and German. Rust and SQLite behind an Angular
 interface, held together by [Tauri](https://tauri.app).
 
+![A day in Stint: the running clock, a time line of the day and one row per task](docs/day.png)
+
 ## Install it
 
 Download `Stint_…_x64-setup.exe` from [Releases](https://github.com/Qudah03/TaskTimer/releases). It
@@ -13,16 +15,25 @@ isn't signed yet, so Windows may warn: choose "More info", then "Run anyway".
 For IT, a silent install for all users, from an administrator prompt:
 
 ```bat
-Stint_0.2.0_x64-setup.exe /S /AllUsers
+Stint_0.3.0_x64-setup.exe /S /AllUsers
 ```
 
 Each person's hours stay in their own Windows account.
 
 ## The corner widget
 
+<img src="docs/widget.png" width="672" alt="The widget while the clock runs, on a break and stopped">
+
 The button at the top right shrinks Stint to a small widget in the corner of the screen that stays on top
 of other windows. It shows the clock, pauses, stops and continues it, and its list starts any of today's
-tasks. The ticks around the time are the minutes of the current hour. Drag it anywhere; Stint remembers where you put it.
+tasks. The ticks around the time are the minutes of the current hour. Drag it
+anywhere; Stint remembers where you put it. On Windows 11 it looks like glass.
+
+## The timesheet
+
+Totals per project and day for any period, exported to Excel or CSV.
+
+![The timesheet with totals by project and by day](docs/timesheet.png)
 
 ## Build it
 
