@@ -66,25 +66,38 @@ jobs:
             $is = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
             foreach ($i in 1..20) {
               $b = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', $is)
-              if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; return }
+              if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return }
               Start-Sleep 1
             }
             throw "No button '$name'"
           }
-          function Look($when) {
+          function Look($when, [switch]$Quiet) {
             $r = [R]::new(); [Win]::GetWindowRect($window, [ref]$r) | Out-Null
             $top = ([Win]::GetWindowLong($window, -20) -band 8) -ne 0
-            Write-Host "${when}: $($r.Rt - $r.L) x $($r.B - $r.T) at $($r.L), $($r.T), on top: $top"
+            if (!$Quiet) { Write-Host "${when}: $($r.Rt - $r.L) x $($r.B - $r.T) at $($r.L), $($r.T), on top: $top" }
             @{ Width = $r.Rt - $r.L; Height = $r.B - $r.T; Top = $top }
           }
+          # Waits for the change instead of a fixed time, and says how long it took.
+          $problems = @()
+          function Await($when, $test) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while ($clock.Elapsed.TotalSeconds -lt 15) {
+              $now = Look $when -Quiet
+              if (& $test $now) { Look "$when after $($clock.ElapsedMilliseconds) ms" | Out-Null; return $true }
+              Start-Sleep -Milliseconds 100
+            }
+            Look "$when never came" | Out-Null
+            $button = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+            $names = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll('Descendants', $button) | ForEach-Object { $_.Current.Name }
+            Write-Host "Buttons on screen: $($names -join ', ')"
+            return $false
+          }
           $full = Look 'Full'
-          foreach ($i in 1..2) {
+          foreach ($i in 1..6) {
             Press 'Shrink to a small bar'
-            $bar = Look 'Bar'
-            if ($bar.Height -gt 80 -or $bar.Width -gt 460 -or !$bar.Top) { throw 'The bar has the wrong shape' }
+            if (!(Await "Bar $i" { param($w) $w.Height -le 80 -and $w.Width -le 460 -and $w.Top })) { $problems += "bar $i"; break }
             Press 'Open the full window'
-            $back = Look 'Full again'
-            if ($back.Width -ne $full.Width -or $back.Height -ne $full.Height -or $back.Top) { throw 'The full window did not come back' }
+            if (!(Await "Full window $i" { param($w) $w.Width -eq $full.Width -and $w.Height -eq $full.Height -and !$w.Top })) { $problems += "full window $i"; break }
           }
 
           # Nobody touches this machine, so with the limit at one minute Stint has to ask.
@@ -104,8 +117,8 @@ jobs:
             Write-Host "After $($i * 10) s: idle $([Input]::Idle()) s, screen state $state, $rows"
             if ($rows -match '"gap"') { $asked = $true; break }
           }
-          if (!$asked) { throw 'Stint did not notice the idle time' }
-          Press 'Leave it out'
+          if (!$asked) { $problems += 'idle time not noticed' } else { Press 'Leave it out' }
+          if ($problems) { throw "Failed: $($problems -join '; ')" }
 
           $app.Refresh()
           "Started, language $lang, window '$($app.MainWindowTitle)', app itself $([int]($app.WorkingSet64 / 1MB)) MB"
