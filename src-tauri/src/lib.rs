@@ -1,6 +1,7 @@
 mod db;
 mod export;
 mod import;
+mod lang;
 mod parse;
 
 use chrono::{Local, NaiveDate};
@@ -32,12 +33,12 @@ fn today() -> String {
 fn check_day(day: &str) -> Res<()> {
     match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
         Ok(d) if d.format("%Y-%m-%d").to_string() == day => Ok(()),
-        _ => Err("That is not a valid date.".into()),
+        _ => Err(t!("That is not a valid date.", "Das ist kein gültiges Datum.")),
     }
 }
 
 fn typed_duration(text: &str) -> Res<i64> {
-    parse::duration(text).ok_or_else(|| "Type a time like 1:30 or 1.5.".into())
+    parse::duration(text).ok_or_else(|| t!("Type a time like 1:30 or 1.5.", "Gib eine Zeit wie 1:30 oder 1,5 ein."))
 }
 
 #[tauri::command]
@@ -114,7 +115,7 @@ fn set_work_start(s: S, day: String, text: String) -> Res<()> {
     let time = if text.trim().is_empty() {
         None
     } else {
-        let t = parse::time_of_day(&text).ok_or("Type a time of day like 09:00.")?;
+        let t = parse::time_of_day(&text).ok_or_else(|| t!("Type a time of day like 09:00.", "Gib eine Uhrzeit wie 09:00 ein."))?;
         Some(parse::hms(t)[..5].to_string())
     };
     s.get().set_work_start(&day, time.as_deref())
@@ -128,8 +129,10 @@ fn set_break(s: S, day: String, text: String) -> Res<()> {
 }
 
 #[tauri::command]
-fn set_rows(s: S, rows: i64) -> Res<()> {
-    s.get().set_setting("rows", &rows.clamp(1, 30).to_string())
+fn set_lang(s: S, lang: String) -> Res<()> {
+    let german = lang == "de";
+    lang::set_german(german);
+    s.get().set_setting("lang", if german { "de" } else { "en" })
 }
 
 #[tauri::command]
@@ -175,7 +178,7 @@ fn run_import(s: S, path: PathBuf, sheet: Option<String>, mapping: Mapping, orde
 #[tauri::command(async)]
 fn export_entries(s: S, path: PathBuf, from: String, to: String) -> Res<()> {
     let entries = s.get().entries(&from, &to, now())?;
-    export::write(&path, &entries)
+    export::write(&path, &entries, lang::german())
 }
 
 fn beat(app: &AppHandle) {
@@ -198,7 +201,9 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            app.manage(Store(Mutex::new(Db::open(&dir.join("stint.db"))?)));
+            let db = Db::open(&dir.join("stint.db"))?;
+            lang::set_german(db.setting("lang")?.as_deref() == Some("de"));
+            app.manage(Store(Mutex::new(db)));
             let handle = app.handle().clone();
             beat(&handle);
             std::thread::spawn(move || loop {
@@ -209,7 +214,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state, get_day, get_projects, get_entries, start_timer, pause_timer, resume_timer, stop_timer,
-            resolve_gap, set_line, set_time, delete_line, set_work_start, set_break, set_rows, set_prefill,
+            resolve_gap, set_line, set_time, delete_line, set_work_start, set_break, set_lang, set_prefill,
             add_project, add_task, rename, set_archived, delete_unused, open_import, run_import, export_entries
         ])
         .run(tauri::generate_context!())

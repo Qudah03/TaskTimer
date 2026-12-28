@@ -1,8 +1,8 @@
 # Stint
 
 A desktop time tracker: a sheet of rows per day, each with a project, a task, a
-note and a timer. Rust and SQLite behind an Angular interface, held together by
-[Tauri](https://tauri.app).
+note and a timer. In English and German. Rust and SQLite behind an Angular
+interface, held together by [Tauri](https://tauri.app).
 
 ## Run it
 
@@ -38,7 +38,8 @@ npm run build && cd src-tauri && cargo test   # the Rust side needs the built in
 Reads `.csv`, `.tsv`, `.xlsx`, `.xls`, `.xlsm`, `.xlsb` and `.ods`. Column names are recognised in
 English and German and can be changed before importing. Plain numbers in the time column are hours
 (`1.5` or `1,5`); `1:30`, `1h 30m` and `90 min` also work. Entries already recorded are skipped, so
-importing the same file twice is safe. Exports can be imported again.
+importing the same file twice is safe. Exports can be imported again. They follow the language of the
+app: in German, CSV files use semicolons and decimal commas, as German Excel expects.
 
 ## Where the data is
 
@@ -57,5 +58,8 @@ One file, `stint.db`, on this computer only. To back up, copy it while Stint is 
 | `src-tauri/src/import.rs`, `export.rs` | CSV and Excel |
 | `src-tauri/src/lib.rs` | Commands the interface can call |
 | `src/app/store.ts` | Shared state; every change goes through here |
-| `src/app/day.ts`, `row.ts`, `timeline.ts` | Day sheet |
+| `src/app/i18n.ts`, `src-tauri/src/lang.rs` | Texts in English and German |
+| `src/app/clock.ts` | The band that shows, pauses and stops the clock |
+| `src/app/day.ts`, `row.ts`, `ruler.ts` | Day sheet |
 | `src/app/timesheet.ts`, `projects.ts`, `import.ts` | The other tabs |
+| `src/styles/` | The design system, explained in [DESIGN.md](DESIGN.md) |

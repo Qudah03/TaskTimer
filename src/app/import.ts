@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import { Icon } from './icon';
 import { Store } from './store';
-import { hm } from './time';
+import { hm, shortDate } from './time';
 
 type Field = 'date' | 'project' | 'task' | 'note' | 'duration' | 'start' | 'end';
 type Mapping = Record<Field, number | null>;
@@ -23,82 +24,86 @@ interface Summary {
   problemCount: number;
 }
 
-const many = (n: number, one: string, more = one + 's') => `${n} ${n === 1 ? one : more}`;
-
 @Component({
   selector: 'app-import',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bar">
-      <button [class.primary]="!file()" (click)="choose()">{{ file() ? 'Choose another file' : 'Choose a CSV or Excel file' }}</button>
-      @if (file()) {
-        <strong><bdi>{{ fileName() }}</bdi></strong>
-      }
-    </div>
-    @if (message()) {
-      <p class="done" role="status">{{ message() }} <button class="link" (click)="store.view.set('timesheet')">Open timesheet</button></p>
-    }
     @if (file(); as f) {
-      <div class="mapping">
-        @if (f.sheets.length > 1) {
-          <label>Sheet
-            <select #s (change)="load(path, s.value)">
-              @for (x of f.sheets; track x) {
-                <option [value]="x" [selected]="x === f.sheet">{{ x }}</option>
-              }
-            </select>
-          </label>
-        }
-        @for (field of fields; track field[0]) {
-          <label>{{ field[1] }}
-            <select #m (change)="map(field[0], m.value)">
-              <option value="" [selected]="mapping()[field[0]] == null">Not in this file</option>
-              @for (c of f.columns; track $index) {
-                <option [value]="$index" [selected]="mapping()[field[0]] === $index">{{ c }}</option>
-              }
-            </select>
-          </label>
-        }
-        <label>Dates like 03/12
-          <select #o (change)="order.set(o.value); check()">
-            <option value="dmy">Day first (3 December)</option>
-            <option value="mdy">Month first (March 12)</option>
-          </select>
-        </label>
-      </div>
-      @if (summary(); as r) {
+      <div class="heading">
         <div class="verdict">
-          <p>
-            {{ headline() }}
-            @if (r.duplicates) {
-              {{ many(r.duplicates, 'entry is', 'entries are') }} already recorded and will be skipped.
-            }
-          </p>
-          <button class="primary" [disabled]="busy() || !useful()" (click)="commit()">{{ action() }}</button>
+          <h1>{{ headline() }}</h1>
+          <p class="quiet">{{ fileName() }}</p>
         </div>
+        <div class="actions">
+          <button (click)="choose()">{{ t().chooseOther }}</button>
+          <button class="primary" [disabled]="busy() || !useful()" (click)="commit()"><app-icon name="import" />{{ action() }}</button>
+        </div>
+      </div>
+      @if (f.sheets.length > 1) {
+        <div class="fields sheet"><label>
+          <span>{{ t().sheet }}</span>
+          <select #s (change)="load(path, s.value)">
+            @for (x of f.sheets; track x) {
+              <option [value]="x" [selected]="x === f.sheet">{{ x }}</option>
+            }
+          </select>
+        </label></div>
+      }
+      <details class="columns" [open]="unsure()">
+        <summary>{{ t().columns }}</summary>
+        <div class="fields">
+          @for (field of fields; track field[0]) {
+            <label>
+              <span>{{ t()[field[1]] }}</span>
+              <select #m (change)="map(field[0], m.value)">
+                <option value="" [selected]="mapping()[field[0]] == null">{{ t().notInFile }}</option>
+                @for (c of f.columns; track $index) {
+                  <option [value]="$index" [selected]="mapping()[field[0]] === $index">{{ c }}</option>
+                }
+              </select>
+            </label>
+          }
+          <label>
+            <span>{{ t().dateOrder }}</span>
+            <select #o (change)="order.set(o.value); check()">
+              <option value="dmy" [selected]="order() === 'dmy'">{{ t().dayFirst }}</option>
+              <option value="mdy" [selected]="order() === 'mdy'">{{ t().monthFirst }}</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      @if (summary(); as r) {
+        @if (r.duplicates) {
+          <p class="hint">{{ t().duplicates(r.duplicates) }}</p>
+        }
         @if (r.problemCount) {
-          <details open>
-            <summary>{{ many(r.problemCount, 'row') }} can't be imported and will be left out</summary>
-            <ul>
+          <div class="problems">
+            <h2>{{ t().problems(r.problemCount) }}</h2>
+            <ul tabindex="0" [attr.aria-label]="t().problems(r.problemCount)">
               @for (p of r.problems; track p.row) {
-                <li>Row {{ p.row }}: {{ p.message }}</li>
+                <li>{{ t().problemRow(p.row, p.message) }}</li>
               }
             </ul>
-          </details>
+          </div>
         }
         @if (r.rows.length) {
-          <div class="table">
+          <div class="table" tabindex="0" role="region" [attr.aria-label]="fileName()">
             <table>
-              <thead><tr><th>Row</th><th>Date</th><th>Project</th><th>Task</th><th>Time</th><th>Note</th></tr></thead>
+              <thead>
+                <tr>
+                  <th class="num">{{ t().rowNumber }}</th><th>{{ t().date }}</th><th>{{ t().project }}</th><th>{{ t().task }}</th><th class="num">{{ t().time }}</th><th>{{ t().note }}</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (x of r.rows; track x.row) {
-                  <tr [class.skipped]="x.duplicate">
-                    <td>{{ x.row }}</td>
-                    <td class="nowrap">{{ x.day }}</td>
-                    <td><bdi>{{ x.project }}</bdi></td>
-                    <td><bdi>{{ x.task }}</bdi></td>
-                    <td class="num">{{ x.duplicate ? 'Skipped' : x.seconds == null ? '' : hours(x.seconds) }}</td>
-                    <td dir="auto">{{ x.note }}</td>
+                  <tr [class.quiet]="x.duplicate">
+                    <td class="num">{{ x.row }}</td>
+                    <td class="nowrap">{{ x.day ? short(x.day, store.lang()) : '' }}</td>
+                    <td>{{ x.project }}</td>
+                    <td>{{ x.task }}</td>
+                    <td class="num">{{ x.duplicate ? t().skipped : x.seconds == null ? '' : hours(x.seconds) }}</td>
+                    <td>{{ x.note }}</td>
                   </tr>
                 }
               </tbody>
@@ -106,27 +111,40 @@ const many = (n: number, one: string, more = one + 's') => `${n} ${n === 1 ? one
           </div>
         }
       }
-    } @else if (!message()) {
-      <div class="blank">
-        <p>Bring in hours you kept somewhere else, or a list of projects and tasks. You'll see every row before anything is saved.</p>
-        <p>The first row should name the columns. A project column is enough for a list; hours also need a date and either a duration or start and end times.</p>
+    } @else {
+      <div class="blank-state">
+        @if (message()) {
+          <p class="done" role="status"><app-icon name="check" />{{ message() }}</p>
+          <div class="actions">
+            <button class="primary" (click)="store.view.set('timesheet')">{{ t().openTimesheet }}</button>
+            <button (click)="choose()">{{ t().chooseOther }}</button>
+          </div>
+        } @else {
+          <h1>{{ t().importTitle }}</h1>
+          <p>{{ t().importHint }}</p>
+          <p>{{ t().importNeeds }}</p>
+          <button class="primary" (click)="choose()"><app-icon name="import" />{{ t().chooseFile }}</button>
+        }
       </div>
     }
   `,
 })
 export class ImportPage {
   protected readonly store = inject(Store);
-  protected readonly many = many;
+  protected readonly t = this.store.t;
+  protected readonly short = shortDate;
   protected readonly hours = hm;
-  protected readonly fields: [Field, string][] = [
-    ['date', 'Date'],
-    ['project', 'Project'],
-    ['task', 'Task'],
-    ['duration', 'Time spent'],
-    ['start', 'Start time'],
-    ['end', 'End time'],
-    ['note', 'Note'],
-  ];
+  protected readonly fields = [
+    ['date', 'date'],
+    ['project', 'project'],
+    ['task', 'task'],
+    ['duration', 'timeSpent'],
+    ['start', 'startTime'],
+    ['end', 'endTime'],
+    ['note', 'note'],
+  ] as const;
+  /** Opens the column choices when the guess leaves something needed open. */
+  protected readonly unsure = signal(false);
   protected path = '';
   protected readonly file = signal<Opened | null>(null);
   protected readonly mapping = signal({} as Mapping);
@@ -142,22 +160,26 @@ export class ImportPage {
     return !!r && r.entries + r.newProjects + r.newTasks > 0;
   });
   protected readonly headline = computed(() => {
-    const r = this.summary()!;
-    if (!this.useful()) return 'Nothing new to import.';
+    const r = this.summary();
+    const t = this.t();
+    if (this.mapping().project == null) return t.needsProject;
+    if (!r) return '\u2026';
+    if (!this.useful()) return t.nothingNew;
     const parts = [];
-    if (r.entries) parts.push(`${many(r.entries, 'entry', 'entries')} (${hm(r.seconds)})`);
-    if (r.newProjects) parts.push(many(r.newProjects, 'new project'));
-    if (r.newTasks) parts.push(many(r.newTasks, 'new task'));
-    return parts.join(', ') + '.';
+    if (r.entries) parts.push(`${t.entries(r.entries)} (${hm(r.seconds)})`);
+    if (r.newProjects) parts.push(t.newProjects(r.newProjects));
+    if (r.newTasks) parts.push(t.newTasks(r.newTasks));
+    return parts.join(', ');
   });
   protected readonly action = computed(() => {
+    if (this.mapping().project == null) return this.t().import;
     const n = this.summary()?.entries ?? 0;
-    return n ? `Import ${many(n, 'entry', 'entries')}` : 'Import projects and tasks';
+    return n || !this.useful() ? this.t().importEntries(n) : this.t().importList;
   });
 
   protected async choose() {
     const path = await open({
-      filters: [{ name: 'CSV or Excel', extensions: ['csv', 'tsv', 'txt', 'xlsx', 'xls', 'xlsm', 'xlsb', 'ods'] }],
+      filters: [{ name: this.t().fileKinds, extensions: ['csv', 'tsv', 'txt', 'xlsx', 'xls', 'xlsm', 'xlsb', 'ods'] }],
     }).catch((e) => this.store.fail(e));
     if (path) this.load(path, null);
   }
@@ -168,7 +190,9 @@ export class ImportPage {
       const file = await invoke<Opened>('open_import', { path, sheet });
       this.path = path;
       this.file.set(file);
-      this.mapping.set(file.mapping);
+      const m = file.mapping;
+      this.mapping.set(m);
+      this.unsure.set(m.project == null || (m.date != null) !== (m.duration != null || (m.start != null && m.end != null)));
       this.check();
     } catch (e) {
       this.store.fail(e);
@@ -187,6 +211,7 @@ export class ImportPage {
   protected async check() {
     const turn = ++this.check_;
     this.summary.set(null);
+    if (this.mapping().project == null) return;
     try {
       const summary = await invoke<Summary>('run_import', this.args(false));
       if (turn === this.check_) this.summary.set(summary);
@@ -201,7 +226,7 @@ export class ImportPage {
     this.busy.set(false);
     if (!done) return;
     this.summary.set(done);
-    this.message.set(`Imported: ${this.headline()}`);
+    this.message.set(this.t().imported(this.headline()));
     this.file.set(null);
     this.summary.set(null);
   }

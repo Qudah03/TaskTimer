@@ -1,0 +1,59 @@
+/* Every colour, size and distance in Stint. See DESIGN.md. */
+@font-face { font-family: Barlow; font-weight: 400; font-display: block; src: url('../fonts/barlow-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: block; src: url('../fonts/barlow-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Figures'; font-weight: 600; font-display: block; src: url('../fonts/barlow-semi-condensed-latin-600-normal.woff2') format('woff2'); }
+
+:root {
+  color-scheme: light;
+
+  /* Colour */
+  --paper: #edf1ee;
+  --sheet: #ffffff;
+  --ink: #10231f;
+  --quiet: #485d57;
+  --line: #cbd5d0;
+  --edge: #7b8f88;
+  --pine: #14463c;
+  --pine-deep: #0b2f28;
+  --amber: #ffc247;
+  --amber-dim: #ffe6b0;
+  --danger: #a3301e;
+
+  /* Project colours, in fixed order. Identity only, never text; no yellow, because amber means the clock runs. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #6a4ce2;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #ec4647;
+  --series-none: #7b8f88;
+
+  /* Type */
+  --text: Barlow, 'Segoe UI', system-ui, sans-serif;
+  --figures: 'Barlow Figures', Barlow, 'Segoe UI', sans-serif;
+  --small: 0.8125rem;
+  --body: 0.9375rem;
+  --title: 1.25rem;
+  --clock: 2.25rem;
+
+  /* Distance, in steps of 4 */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s6: 1.5rem;
+  --s8: 2rem;
+  --s12: 3rem;
+  --gutter: var(--s6);
+  --control: 2.25rem;
+
+  --corner: 3px;
+  --quick: 120ms ease-out;
+}
+@media (max-width: 40rem) {
+  :root { --gutter: var(--s4); --clock: 1.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --quick: 0s; }
+}

@@ -1,0 +1,56 @@
+.date { display: flex; align-items: center; gap: var(--s1); }
+.date > button:first-child { margin-left: -0.625rem; }
+.date > button:last-child:not(.plain) { margin-left: var(--s2); }
+.figures { display: flex; gap: var(--s6); }
+.figures > * { display: grid; }
+.figures .worked { justify-items: end; }
+.figures span { font-size: var(--small); color: var(--quiet); }
+.figures input, .figures strong { font: 600 var(--title) / 1.75rem var(--figures); font-variant-numeric: tabular-nums; }
+.figures input { width: 4.25rem; min-height: 1.75rem; margin-left: calc(-1 * var(--s1)); padding: 0 var(--s1); background: none; border-color: transparent transparent var(--edge); border-radius: 0; }
+.figures input:read-only { border-color: transparent; }
+
+app-ruler { display: block; margin-bottom: var(--s6); }
+.track { position: relative; height: 1.5rem; background: var(--sheet); border-bottom: 1px solid var(--ink); }
+.block { position: absolute; inset-block: 0; min-width: 2px; }
+.block:not(.break) { border-right: 1px solid var(--sheet); }
+.block.break { inset-block: 0.5rem; border: 1px solid var(--edge); }
+.block:hover { inset-block-start: -3px; }
+.hours { position: relative; height: 1.375rem; }
+.hours span { position: absolute; padding-top: 0.375rem; font-size: 0.75rem; line-height: 1; color: var(--quiet); font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+.hours span::before { content: ''; position: absolute; left: 50%; top: 0; height: 0.3125rem; border-left: 1px solid var(--ink); }
+.hours .minor { font-size: 0; }
+.hours .minor::before { height: 0.1875rem; border-color: var(--edge); }
+
+/* Ledger: a filled row is quiet until you reach for it; the blank one is open. */
+.ledger { margin-inline: calc(-1 * var(--s2)); background: var(--sheet); border-block: 1px solid var(--line); }
+app-row {
+  display: grid; grid-template-columns: minmax(11rem, 5fr) minmax(8rem, 7fr) 6.5rem 6.25rem; grid-template-areas: 'what note time act';
+  gap: var(--s4); align-items: start; padding: var(--s3) var(--s2); transition: background-color var(--quick);
+}
+app-row + app-row { border-top: 1px solid var(--line); }
+app-row.running { background: var(--amber-dim); }
+app-row .what { grid-area: what; display: grid; }
+app-row .note { grid-area: note; position: relative; display: grid; }
+app-row .time { grid-area: time; display: grid; justify-items: end; }
+app-row .act { grid-area: act; }
+app-row .act button { width: 100%; }
+app-row .project > input { font-weight: 600; }
+app-row .task { margin-top: -0.25rem; }
+app-row .task > input { min-height: 1.75rem; padding-block: 0; padding-left: 1.625rem; }
+app-row textarea { resize: none; field-sizing: content; max-height: 9rem; line-height: 1.4; padding-block: 0.4375rem; }
+app-row .time input { width: 100%; font: 600 var(--title) / 1 var(--figures); font-variant-numeric: tabular-nums; text-align: right; }
+app-row .time input.zero { color: var(--quiet); }
+app-row .all { padding-right: var(--s2); font-size: var(--small); color: var(--quiet); font-variant-numeric: tabular-nums; }
+app-row:not(.blank) :is(input, textarea):not(:hover, :focus) { border-color: transparent; background: none; }
+app-row .time input:read-only { border-color: transparent; background: none; }
+app-row .saved { position: absolute; right: var(--s2); top: 0.625rem; color: var(--pine); }
+.prefill { margin-top: var(--s4); }
+
+@media (max-width: 40rem) {
+  .heading:has(.figures) { gap: var(--s3); }
+  .figures { width: 100%; justify-content: space-between; gap: var(--s3); }
+  app-row { grid-template-columns: minmax(0, 1fr) 5.75rem var(--control); grid-template-areas: 'what time act' 'note note note'; gap: var(--s1) var(--s2); }
+  app-row .act button { padding: 0; }
+  app-row .act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  app-row:not(.blank) .note { padding-left: 1.125rem; }
+}

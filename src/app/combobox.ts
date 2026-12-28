@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { swatch } from './store';
+import { Store, swatch } from './store';
 
 export interface Option {
   id: number;
@@ -21,7 +21,6 @@ let nextId = 0;
     <input
       #box
       role="combobox"
-      dir="auto"
       autocomplete="off"
       spellcheck="false"
       aria-autocomplete="list"
@@ -54,22 +53,22 @@ let nextId = 0;
                 @if (c.option.color !== undefined) {
                   <span class="swatch" [style.background]="tint(c.option.color)"></span>
                 }
-                <bdi>{{ c.option.name }}</bdi>
+                <span>{{ c.option.name }}</span>
                 @if (c.option.archived) {
-                  <small>archived</small>
+                  <small>{{ t().archived }}</small>
                 }
               } @else if (c.kind === 'add') {
-                <span>Add “<bdi>{{ c.name }}</bdi>”</span>
+                <span>{{ t().add(c.name) }}</span>
               } @else {
-                <span class="quiet">Clear</span>
+                <span class="quiet">{{ t().clear }}</span>
               }
             </li>
           } @empty {
-            <li class="quiet none">Type a name to add the first one</li>
+            <li class="quiet none">{{ t().typeFirst }}</li>
           }
         </ul>
         @if (hasArchived()) {
-          <label class="check"><input type="checkbox" [checked]="all()" (change)="all.set(!all())" /> Show archived</label>
+          <label class="check"><input type="checkbox" [checked]="all()" (change)="all.set(!all())" /> {{ t().showArchived }}</label>
         }
       </div>
     }
@@ -84,6 +83,7 @@ export class Combobox {
   readonly added = output<string>();
 
   protected readonly uid = `combo-${nextId++}`;
+  protected readonly t = inject(Store).t;
   protected readonly tint = swatch;
   protected readonly open = signal(false);
   protected readonly query = signal('');
@@ -117,7 +117,7 @@ export class Combobox {
     const up = below < 240 && r.top > below;
     this.place.set({
       left: `${r.left}px`,
-      width: `${r.width}px`,
+      width: `${Math.min(Math.max(r.width, 224), window.innerWidth - r.left - 8)}px`,
       'max-height': `${Math.min(300, (up ? r.top : below) - 12)}px`,
       [up ? 'bottom' : 'top']: `${up ? window.innerHeight - r.top + 2 : r.bottom + 2}px`,
     });

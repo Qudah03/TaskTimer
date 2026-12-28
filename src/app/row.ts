@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Combobox } from './combobox';
+import { Icon } from './icon';
 import { Line, Store } from './store';
 import { hm, hms } from './time';
 
@@ -7,70 +8,85 @@ const EMPTY = { projectId: null, taskId: null, note: '', seconds: 0, taskTotal: 
 
 @Component({
   selector: 'app-row',
-  imports: [Combobox],
+  imports: [Combobox, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.running]': 'running()', '[class.paused]': 'paused()', role: 'group', '[attr.aria-label]': '"Row " + (position() + 1)' },
+  host: {
+    role: 'group',
+    '[class.running]': 'running()',
+    '[class.break]': 'paused()',
+    '[class.blank]': '!line()',
+    '[attr.aria-label]': 't().row(number())',
+  },
   template: `
     <div class="what">
       <app-combobox
-        label="Project"
+        class="project"
+        [label]="t().project"
         [options]="store.projects()"
         [value]="data().projectId"
         (picked)="save({ projectId: $event, taskId: null })"
         (added)="addProject($event)"
       />
-      <app-combobox
-        label="Task"
-        [options]="tasks()"
-        [value]="data().taskId"
-        [disabled]="data().projectId == null"
-        (picked)="save({ taskId: $event })"
-        (added)="addTask($event)"
-      />
+      @if (data().projectId != null) {
+        <app-combobox
+          class="task"
+          [label]="t().task"
+          [options]="tasks()"
+          [value]="data().taskId"
+          (picked)="save({ taskId: $event })"
+          (added)="addTask($event)"
+        />
+      }
     </div>
-    <textarea
-      #area
-      aria-label="Note"
-      placeholder="Note"
-      dir="auto"
-      [value]="note()"
-      (input)="typeNote(area.value)"
-      (blur)="flush()"
-    ></textarea>
+    <div class="note">
+      <textarea
+        #area
+        rows="1"
+        [attr.aria-label]="t().note"
+        [placeholder]="t().note"
+        [value]="note()"
+        (input)="typeNote(area.value)"
+        (blur)="flush()"
+      ></textarea>
+      @if (saved()) {
+        <span class="saved" role="status"><app-icon name="check" /><span class="sr">{{ t().saved }}</span></span>
+      }
+    </div>
     <div class="time">
       <input
         #box
-        aria-label="Time on this row"
+        [attr.aria-label]="t().time"
         autocomplete="off"
-        [title]="running() ? 'Pause to change this' : 'Type a time, like 1:30 or 1.5'"
+        [title]="running() ? t().timeLocked : t().timeHint"
+        [class.zero]="!data().seconds && !running()"
         [readOnly]="running()"
         [value]="editing() ? draft() : shown()"
         (focus)="edit(box)"
         (input)="draft.set(box.value)"
         (keydown.enter)="box.blur()"
-        (keydown.escape)="draft.set(shown()); box.blur()"
+        (keydown.escape)="draft.set(before); box.blur()"
         (blur)="commit()"
       />
-      @if (data().taskId != null) {
-        <span class="total" title="All time ever recorded on this task">{{ total() }} in all</span>
+      @if (data().taskTotal > data().seconds) {
+        <span class="all" [title]="t().inAllHint">{{ t().inAll(total()) }}</span>
       }
     </div>
     <div class="act">
-      @if (running()) {
-        <button class="primary" (click)="store.run('pause_timer')">Pause</button>
-      } @else if (paused()) {
-        <button class="primary" (click)="store.run('resume_timer')">Resume</button>
-      } @else if (isToday()) {
-        <button (click)="start()">Start</button>
+      @if (isToday() && !running() && !paused()) {
+        <button [class.primary]="lead()" (click)="start()"><app-icon name="start" /><span>{{ t().start }}</span></button>
       }
     </div>
   `,
 })
 export class Row implements OnDestroy {
   protected readonly store = inject(Store);
+  protected readonly t = this.store.t;
   readonly day = input.required<string>();
   readonly position = input.required<number>();
+  readonly number = input.required<number>();
   readonly line = input<Line | undefined>();
+  /** This row's Start is the main thing to press on the screen. */
+  readonly lead = input(false);
 
   protected readonly data = computed(() => this.line() ?? EMPTY);
   protected readonly isToday = computed(() => this.day() === this.store.today());
@@ -83,21 +99,27 @@ export class Row implements OnDestroy {
 
   private readonly savedNote = computed(() => this.data().note);
   protected readonly note = linkedSignal(() => this.savedNote());
+  protected readonly saved = signal(false);
   protected readonly editing = signal(false);
   protected readonly draft = signal('');
-  private before = '';
+  protected before = '';
   private timer = 0;
+  private savedTimer = 0;
 
   protected typeNote(text: string) {
     this.note.set(text);
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.flush(), 400);
+    this.timer = window.setTimeout(() => this.flush(), 500);
   }
 
-  protected flush() {
+  protected async flush() {
     clearTimeout(this.timer);
     this.timer = 0;
-    if (this.note() !== this.savedNote()) this.save({});
+    if (this.note() === this.savedNote()) return;
+    if ((await this.save({})) === undefined) return;
+    this.saved.set(true);
+    clearTimeout(this.savedTimer);
+    this.savedTimer = window.setTimeout(() => this.saved.set(false), 1500);
   }
 
   ngOnDestroy() {

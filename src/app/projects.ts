@@ -1,59 +1,72 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { Icon } from './icon';
 import { Store, Task, swatch } from './store';
 import { hm } from './time';
 
 @Component({
   selector: 'app-projects',
-  imports: [NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bar">
+    <h1 class="sr">{{ t().projects }}</h1>
+    <div class="heading">
       <form (submit)="$event.preventDefault(); add('add_project', { name: name.value }, name)">
-        <input #name aria-label="New project name" placeholder="New project" dir="auto" autocomplete="off" />
-        <button>Add project</button>
+        <input #name [attr.aria-label]="t().newProject" [placeholder]="t().newProject" autocomplete="off" />
+        <button class="primary"><app-icon name="add" />{{ t().addProject }}</button>
       </form>
-      <span class="push"></span>
       @if (anyArchived()) {
-        <label class="check"><input type="checkbox" [checked]="all()" (change)="all.set(!all())" /> Show archived</label>
+        <label class="check"><input type="checkbox" [checked]="all()" (change)="all.set(!all())" /> {{ t().showArchived }}</label>
       }
     </div>
     <div class="projects">
       @for (p of shown(); track p.id) {
-        <section [class.archived]="p.archived">
-          <div class="item head">
+        <section>
+          <div class="item head" [class.archived]="p.archived">
             <span class="swatch" [style.background]="tint(p.color)"></span>
             <ng-container *ngTemplateOutlet="item; context: { $implicit: p, kind: 'project' }" />
           </div>
-          @for (t of p.tasks; track t.id) {
-            @if (all() || !t.archived) {
-              <div class="item" [class.archived]="t.archived">
-                <ng-container *ngTemplateOutlet="item; context: { $implicit: t, kind: 'task' }" />
+          @for (x of p.tasks; track x.id) {
+            @if (all() || !x.archived) {
+              <div class="item" [class.archived]="x.archived || p.archived">
+                <span></span>
+                <ng-container *ngTemplateOutlet="item; context: { $implicit: x, kind: 'task' }" />
               </div>
             }
           }
-          <form (submit)="$event.preventDefault(); add('add_task', { projectId: p.id, name: task.value }, task)">
-            <input #task [attr.aria-label]="'New task in ' + p.name" placeholder="New task" dir="auto" autocomplete="off" />
-            <button class="small">Add task</button>
-          </form>
+          @if (!p.archived) {
+            <form class="item" (submit)="$event.preventDefault(); add('add_task', { projectId: p.id, name: task.value }, task)">
+              <span></span>
+              <input #task class="name" [attr.aria-label]="t().newTaskIn(p.name)" [placeholder]="t().newTask" autocomplete="off" />
+              <button class="plain" [attr.aria-label]="t().newTaskIn(p.name)" [title]="t().addTask"><app-icon name="add" /></button>
+            </form>
+          }
         </section>
       } @empty {
-        <p class="blank">No projects yet. Add one above, type one into the day sheet, or import a list.</p>
+        <div class="blank-state">
+          <h2>{{ t().noProjects }}</h2>
+          <p>{{ t().noProjectsHint }}</p>
+        </div>
       }
     </div>
 
     <ng-template #item let-x let-kind="kind">
-      <input #box class="name" dir="auto" [value]="x.name" [attr.aria-label]="'Rename ' + x.name" (change)="rename(kind, x, box)" (keydown.enter)="box.blur()" />
+      <input #box class="name" [value]="x.name" [attr.aria-label]="t().rename(x.name)" (change)="rename(kind, x, box)" (keydown.enter)="box.blur()" />
       <span class="num">{{ hours(x.seconds) }}</span>
-      <button class="small" (click)="store.run('set_archived', { kind, id: x.id, archived: !x.archived })">
-        {{ x.archived ? 'Restore' : 'Archive' }}
-      </button>
-      <button class="small" [style.visibility]="x.seconds ? 'hidden' : ''" (click)="store.run('delete_unused', { kind, id: x.id })">Delete</button>
+      @if (x.archived) {
+        <button class="plain" [attr.aria-label]="t().restore(x.name)" [title]="t().restore(x.name)" (click)="archive(kind, x, false)"><app-icon name="restore" /></button>
+      } @else {
+        <button class="plain" [attr.aria-label]="t().archive(x.name)" [title]="t().archive(x.name)" (click)="archive(kind, x, true)"><app-icon name="archive" /></button>
+      }
+      @if (!x.seconds) {
+        <button class="plain" [attr.aria-label]="t().deleteNamed(x.name)" [title]="t().deleteNamed(x.name)" (click)="store.run('delete_unused', { kind, id: x.id })"><app-icon name="delete" /></button>
+      }
     </ng-template>
   `,
 })
 export class Projects {
   protected readonly store = inject(Store);
+  protected readonly t = this.store.t;
   protected readonly all = signal(false);
   protected readonly tint = swatch;
   protected readonly hours = hm;
@@ -63,6 +76,10 @@ export class Projects {
   protected async add(command: string, args: Record<string, unknown>, box: HTMLInputElement) {
     if ((await this.store.run(command, args)) != null) box.value = '';
     box.focus();
+  }
+
+  protected archive(kind: string, x: Task, archived: boolean) {
+    return this.store.run('set_archived', { kind, id: x.id, archived });
   }
 
   protected async rename(kind: string, x: Task, box: HTMLInputElement) {

@@ -2,7 +2,8 @@ import { Injectable, computed, signal } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { hm, isoDate } from './time';
+import { dictionary } from './i18n';
+import { Lang, hm, isoDate } from './time';
 
 export interface Running {
   lineId: number;
@@ -10,15 +11,17 @@ export interface Running {
   position: number;
   start: number;
   seconds: number;
-  label: string;
+  project: string;
+  task: string;
 }
 export interface AppState {
   today: string;
   running: Running | null;
   onBreak: { lineId: number | null; day: string; start: number } | null;
   gap: { start: number; end: number } | null;
-  rows: number;
+  last: { position: number; project: string; task: string } | null;
   prefill: boolean;
+  lang: Lang | null;
 }
 export interface Line {
   id: number;
@@ -70,7 +73,7 @@ export interface Entry {
 export type View = 'day' | 'timesheet' | 'projects' | 'import';
 
 export const swatch = (color: number | null | undefined) =>
-  color == null ? 'var(--series-none)' : `var(--series-${color + 1})`;
+  color == null || color > 6 ? 'var(--series-none)' : `var(--series-${color + 1})`;
 
 @Injectable({ providedIn: 'root' })
 export class Store {
@@ -85,6 +88,8 @@ export class Store {
   /** Goes up whenever recorded data changed, so open reports reload. */
   readonly revision = signal(0);
 
+  readonly lang = computed<Lang>(() => this.state()?.lang ?? 'en');
+  readonly t = computed(() => dictionary(this.lang()));
   readonly projectById = computed(() => new Map(this.projects().map((p) => [p.id, p])));
   readonly runningSeconds = computed(() => {
     const r = this.state()?.running;
@@ -98,10 +103,30 @@ export class Store {
   private title = '';
 
   constructor() {
-    this.refresh();
+    this.launch();
     listen('changed', () => this.refresh());
     setInterval(() => this.tick(), 250);
     document.addEventListener('visibilitychange', () => this.tick());
+  }
+
+  private async launch() {
+    await this.refresh();
+    // Without a state there is nothing to show, so keep trying.
+    while (!this.state()) {
+      await new Promise((done) => setTimeout(done, 2000));
+      await this.refresh();
+      if (this.state()) this.error.set('');
+    }
+    // First launch: follow the computer's language.
+    if (!this.state()!.lang) this.setLang(navigator.language.startsWith('de') ? 'de' : 'en');
+  }
+
+  setLang(lang: Lang) {
+    return this.run('set_lang', { lang });
+  }
+
+  name(of: { project: string; task: string }) {
+    return [of.project || this.t().noProject, of.task].filter(Boolean).join(', ');
   }
 
   private tick() {
@@ -116,7 +141,7 @@ export class Store {
       this.refresh();
     }
     const r = this.state()?.running;
-    const title = r ? `${hm(this.runningTotal())} ${r.label}` : this.state()?.onBreak ? 'On a break' : 'Stint';
+    const title = r ? `${hm(this.runningTotal())} ${this.name(r)}` : this.state()?.onBreak ? this.t().saysBreak : 'Stint';
     if (title !== this.title) {
       this.title = title;
       getCurrentWindow().setTitle(title);
@@ -136,6 +161,7 @@ export class Store {
       this.now.set(Math.floor(Date.now() / 1000));
       this.day.set(sheet);
       this.state.set(state);
+      document.documentElement.lang = state.lang ?? 'en';
       this.projects.set(projects);
       this.revision.update((n) => n + 1);
     } catch (e) {
@@ -158,6 +184,7 @@ export class Store {
   fail(e: unknown) {
     this.error.set(String(e));
     clearTimeout(this.errorTimer);
+    if (!this.state()) return;
     this.errorTimer = window.setTimeout(() => this.error.set(''), 8000);
   }
 
