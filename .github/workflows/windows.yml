@@ -84,9 +84,11 @@ jobs:
           name: installer
       - run: |
           sha256sum *-setup.exe > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *-setup.exe SHA256SUMS.txt --verify-tag --prerelease \
-            --title "Stint ${GITHUB_REF_NAME#v}" \
-            --notes "Time tracker for Windows 10 and 11, in English and German. Download the setup file and run it. It isn't signed yet, so Windows may warn: choose \"More info\", then \"Run anyway\". Silent install for all users: \`/S /AllUsers\`."
+          # The release exists already when the tag was made on the Releases page.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Stint ${GITHUB_REF_NAME#v}" \
+              --notes "Time tracker for Windows 10 and 11, in English and German. See the README for how to install it."
+          gh release upload "$GITHUB_REF_NAME" *-setup.exe SHA256SUMS.txt --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
