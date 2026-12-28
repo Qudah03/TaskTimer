@@ -19,7 +19,6 @@
         "minWidth": 360,
         "minHeight": 420,
         "theme": "Light",
-        "transparent": true,
         "backgroundColor": "#EDF1EE",
         "zoomHotkeysEnabled": true
       }

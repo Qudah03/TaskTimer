@@ -12,7 +12,7 @@ use import::{Mapping, Opened, Summary};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, UserAttentionType, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, UserAttentionType, WindowEvent, WebviewWindow};
 
 struct Store(Mutex<Db>);
 
@@ -243,15 +243,28 @@ pub fn run() {
             app.manage(Store(Mutex::new(db)));
             app.manage(Bar(Mutex::new(None)));
             let handle = app.handle().clone();
-            if let Some(w) = app.get_webview_window("main") {
-                mini::paint(&w)?;
-            }
             beat(&handle);
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(20));
                 beat(&handle);
             });
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if !matches!(event, WindowEvent::Focused(false)) {
+                return;
+            }
+            // Once Windows is done with its own drawing.
+            let app = window.app_handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                let _ = app.clone().run_on_main_thread(move || {
+                    let shrunk = app.state::<Bar>().0.lock().unwrap_or_else(|p| p.into_inner()).is_some();
+                    if let Some(w) = app.get_webview_window("main").filter(|_| shrunk) {
+                        mini::stay_clear(&w);
+                    }
+                });
+            });
         })
         .invoke_handler(tauri::generate_handler![
             get_state, get_day, get_projects, get_entries, start_timer, pause_timer, resume_timer, stop_timer,

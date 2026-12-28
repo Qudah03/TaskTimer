@@ -2,12 +2,16 @@
 //! window would load the interface twice.
 
 use crate::db::Db;
-use tauri::{window::Color, LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewWindow};
+#[cfg(windows)]
+use tauri::window::Color;
+use tauri::{LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewWindow};
 
 const BAR: LogicalSize<f64> = LogicalSize::new(208.0, 276.0);
 const MARGIN: f64 = 12.0;
-/// `--paper` in tokens.css. The window can be see-through, so the full one is painted.
+/// `--paper` in tokens.css.
+#[cfg(windows)]
 const PAPER: Color = Color(0xed, 0xf1, 0xee, 0xff);
+#[cfg(windows)]
 const CLEAR: Color = Color(0, 0, 0, 0);
 const SPOT: &str = "mini_spot";
 
@@ -64,7 +68,6 @@ fn resize_to_bar(w: &WebviewWindow, db: &Db, zoom: f64) -> tauri::Result<()> {
     let bar = LogicalSize::new(BAR.width * zoom, BAR.height * zoom);
     w.set_min_size(Some(bar))?;
     w.set_decorations(false)?;
-    w.set_background_color(Some(CLEAR))?;
     w.set_always_on_top(true)?;
     fix_size(w, Some(bar))?;
     w.set_size(bar)?;
@@ -75,29 +78,46 @@ fn resize_to_bar(w: &WebviewWindow, db: &Db, zoom: f64) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Covers the desktop behind the full window.
-pub fn paint(w: &WebviewWindow) -> tauri::Result<()> {
-    w.set_background_color(Some(PAPER))
-}
-
-/// Windows 11 can blur what is behind the window and round its corners. False
-/// where it can't: there the page draws a solid widget with its own corners.
+/// Makes the widget see-through. On Windows 11 the system blurs what is behind it
+/// and rounds its corners. False where it can't: there the page draws a solid
+/// widget with its own corners. The full window is never see-through.
 #[cfg(windows)]
 pub fn glass(w: &WebviewWindow, on: bool) -> bool {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct BlurBehind {
+        flags: u32,
+        enable: i32,
+        region: *mut c_void,
+        on_maximized: i32,
+    }
     #[link(name = "dwmapi")]
     unsafe extern "system" {
-        fn DwmSetWindowAttribute(window: *mut std::ffi::c_void, attribute: u32, value: *const i32, size: u32) -> i32;
+        fn DwmSetWindowAttribute(window: *mut c_void, attribute: u32, value: *const i32, size: u32) -> i32;
+        fn DwmEnableBlurBehindWindow(window: *mut c_void, blur: *const BlurBehind) -> i32;
+    }
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn CreateRectRgn(left: i32, top: i32, right: i32, bottom: i32) -> *mut c_void;
+        fn DeleteObject(object: *mut c_void) -> i32;
     }
     const CORNERS: u32 = 33;
     const BACKDROP: u32 = 38;
     let Ok(window) = w.hwnd() else { return false };
-    // SAFETY: the window exists and both attributes take one 32 bit value.
+    // SAFETY: the window exists, both attributes take one 32 bit value, and the
+    // region is only needed during the call. An empty one means see-through, not blurred.
+    unsafe {
+        let region = CreateRectRgn(0, 0, -1, -1);
+        DwmEnableBlurBehindWindow(window.0, &BlurBehind { flags: 3, enable: on.into(), region, on_maximized: 0 });
+        DeleteObject(region);
+    }
     let set = |attribute, value: i32| unsafe { DwmSetWindowAttribute(window.0, attribute, &value, 4) == 0 };
-    // Round corners and acrylic, or the system's own choice and nothing.
-    let (corners, backdrop) = if on { (2, 3) } else { (0, 1) };
+    // Acrylic and round corners, or nothing and the system's own choice.
+    let (backdrop, corners) = if on { (3, 2) } else { (1, 0) };
     let done = set(BACKDROP, backdrop) && set(CORNERS, corners);
     // Elsewhere the system's shadow is a square around the round widget.
     let _ = w.set_shadow(done || !on);
+    let _ = w.set_background_color(Some(if on { CLEAR } else { PAPER }));
     done
 }
 
@@ -105,6 +125,24 @@ pub fn glass(w: &WebviewWindow, on: bool) -> bool {
 pub fn glass(_: &WebviewWindow, _: bool) -> bool {
     false
 }
+
+/// Windows turns glass solid when another program is in use, which for the
+/// widget is nearly always. This has the frame drawn as if it were in use.
+#[cfg(windows)]
+pub fn stay_clear(w: &WebviewWindow) {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn DefWindowProcW(window: *mut std::ffi::c_void, message: u32, w: usize, l: isize) -> isize;
+    }
+    const WM_NCACTIVATE: u32 = 0x86;
+    if let Ok(window) = w.hwnd() {
+        // SAFETY: the window exists and this runs on the thread it belongs to.
+        unsafe { DefWindowProcW(window.0, WM_NCACTIVATE, 1, 0) };
+    }
+}
+
+#[cfg(not(windows))]
+pub fn stay_clear(_: &WebviewWindow) {}
 
 /// GTK ignores new sizes for a window that can't be resized, so Linux gets an
 /// upper limit instead.
@@ -122,7 +160,6 @@ pub fn grow(w: &WebviewWindow, db: &Db, full: &Full) -> tauri::Result<()> {
 
 fn restore(w: &WebviewWindow, full: &Full) -> tauri::Result<()> {
     glass(w, false);
-    paint(w)?;
     fix_size(w, None)?;
     w.set_always_on_top(false)?;
     w.set_decorations(true)?;
