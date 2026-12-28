@@ -42,6 +42,7 @@
     ],
     "windows": {
       "nsis": {
+        "installMode": "both",
         "languages": [
           "English",
           "German"

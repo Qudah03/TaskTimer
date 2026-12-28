@@ -1,0 +1,92 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Tag matches the app version
+        if: github.ref_type == 'tag'
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME, but the app is $version" }
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --locked
+        working-directory: src-tauri
+      - run: npx tauri build --bundles nsis
+
+      - name: Install for all users, start, remove
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
+          $p = Start-Process $setup -ArgumentList '/S', '/AllUsers' -Wait -PassThru
+          if ($p.ExitCode) { throw "Installer ended with $($p.ExitCode)" }
+          $exe = "$env:ProgramFiles\Stint\stint.exe"
+          if (!(Test-Path $exe)) { throw "Not installed in Program Files" }
+
+          # The interface saves its language on first launch, so finding it in the
+          # database shows that the window loaded and can reach the Rust side.
+          $app = Start-Process $exe -PassThru
+          $env:DB = "$env:APPDATA\app.stint.desktop\stint.db"
+          $lang = ''
+          foreach ($i in 1..30) {
+            Start-Sleep 2
+            if ($app.HasExited) { throw "Stint closed with $($app.ExitCode)" }
+            if (Test-Path $env:DB) {
+              $lang = node -e "const {DatabaseSync}=require('node:sqlite');const r=new DatabaseSync(process.env.DB,{readOnly:true}).prepare('SELECT value FROM settings WHERE key=?').get('lang');console.log(r?r.value:'')" 2>$null
+              if ($lang) { break }
+            }
+          }
+          if (!$lang) { throw 'The interface did not load' }
+          $app.Refresh()
+          "Started, language $lang, window '$($app.MainWindowTitle)', app itself $([int]($app.WorkingSet64 / 1MB)) MB"
+          $app.CloseMainWindow() | Out-Null
+          if (!$app.WaitForExit(10000)) { throw 'Stint did not close' }
+
+          Start-Process "$env:ProgramFiles\Stint\uninstall.exe" -ArgumentList '/S', '/AllUsers' -Wait
+          foreach ($i in 1..15) { if (!(Test-Path $exe)) { break }; Start-Sleep 1 }
+          if (Test-Path $exe) { throw 'Uninstalling left the app behind' }
+          if (!(Test-Path $env:DB)) { throw 'Uninstalling deleted the recorded hours' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+      - run: |
+          sha256sum *-setup.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *-setup.exe SHA256SUMS.txt --verify-tag --prerelease \
+            --title "Stint ${GITHUB_REF_NAME#v}" \
+            --notes "Time tracker for Windows 10 and 11, in English and German. Download the setup file and run it. It isn't signed yet, so Windows may warn: choose \"More info\", then \"Run anyway\". Silent install for all users: \`/S /AllUsers\`."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
