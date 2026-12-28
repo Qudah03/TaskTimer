@@ -45,6 +45,8 @@ app-row:not(.blank) :is(input, textarea):not(:hover, :focus) { border-color: tra
 app-row .time input:read-only { border-color: transparent; background: none; }
 app-row .saved { position: absolute; right: var(--s2); top: 0.625rem; color: var(--pine); }
 .prefill { margin-top: var(--s4); }
+.idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); width: fit-content; margin-top: var(--s1); }
+.idle select { min-height: 1.75rem; padding-block: 0; }
 
 @media (max-width: 40rem) {
   .heading:has(.figures) { gap: var(--s3); }

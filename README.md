@@ -54,6 +54,9 @@ release with a tag such as `v0.1.0` on the Releases page. The installer is added
 - One row runs at a time. Starting another stops the first. Pause records a break.
 - If Stint was closed or the computer slept for over 3 minutes with the timer on, it asks whether
   to count that time.
+- It also asks after 10 minutes without keyboard or mouse, on Windows only. The time is set at the
+  bottom of the day sheet. Full-screen apps, such as presentations, never count as being away. Only the
+  time since the last input is read, never what was typed.
 - Work that runs past midnight stays on the day it started.
 - Typing over a row's time keeps the start and end times and stores the difference.
 
@@ -83,6 +86,7 @@ One file, `stint.db`, on this computer only. To back up, copy it while Stint is 
 | `src-tauri/src/lib.rs` | Commands the interface can call |
 | `src/app/store.ts` | Shared state; every change goes through here |
 | `src/app/i18n.ts`, `src-tauri/src/lang.rs` | Texts in English and German |
+| `src-tauri/src/idle.rs` | Time without keyboard or mouse |
 | `src/app/mini.ts`, `src-tauri/src/mini.rs` | The corner bar: what it shows, and shrinking the window |
 | `src/app/clock.ts` | The band that shows, pauses and stops the clock |
 | `src/app/day.ts`, `row.ts`, `ruler.ts` | Day sheet |

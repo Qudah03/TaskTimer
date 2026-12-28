@@ -1,5 +1,6 @@
 mod db;
 mod export;
+mod idle;
 mod import;
 mod lang;
 mod mini;
@@ -11,7 +12,7 @@ use import::{Mapping, Opened, Summary};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, UserAttentionType, WebviewWindow};
 
 struct Store(Mutex<Db>);
 
@@ -140,6 +141,11 @@ fn set_lang(s: S, lang: String) -> Res<()> {
 }
 
 #[tauri::command]
+fn set_idle(s: S, minutes: i64) -> Res<()> {
+    s.get().set_setting("idle", &minutes.clamp(0, 240).to_string())
+}
+
+#[tauri::command]
 fn set_prefill(s: S, on: bool) -> Res<()> {
     s.get().set_setting("prefill", if on { "1" } else { "0" })
 }
@@ -201,9 +207,20 @@ fn set_mini(s: S, bar: State<Bar>, window: WebviewWindow, on: bool, zoom: f64) -
 }
 
 fn beat(app: &AppHandle) {
-    let changed = app.state::<Store>().get().atomic(|db| db.heartbeat(now(), &today()));
-    if matches!(changed, Ok(true)) {
+    let idle = idle::seconds();
+    let result = app.state::<Store>().get().atomic(|db| {
+        let asked = db.gap()?.is_some();
+        let changed = db.heartbeat(now(), &today(), idle)?;
+        Ok((changed, !asked && db.gap()?.is_some()))
+    });
+    let Ok((changed, asks)) = result else { return };
+    if changed {
         let _ = app.emit("changed", ());
+    }
+    if let Some(w) = app.get_webview_window("main").filter(|_| asks) {
+        // A question is waiting: make sure it is seen on coming back.
+        let _ = w.unminimize();
+        let _ = w.request_user_attention(Some(UserAttentionType::Critical));
     }
 }
 
@@ -234,7 +251,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state, get_day, get_projects, get_entries, start_timer, pause_timer, resume_timer, stop_timer,
-            resolve_gap, set_line, set_time, delete_line, set_work_start, set_break, set_lang, set_prefill,
+            resolve_gap, set_line, set_time, delete_line, set_work_start, set_break, set_lang, set_prefill, set_idle,
             add_project, add_task, rename, set_archived, delete_unused, open_import, run_import, export_entries,
             set_mini
         ])

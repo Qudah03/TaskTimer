@@ -44,6 +44,9 @@ export const en = {
   firstRow: 'Pick or type a project, then press Start.',
   otherDay: 'The clock only runs on today’s sheet. Type the hours for this day into the time column.',
   prefill: 'Begin each day with the last day’s projects and tasks',
+  idleAsk: 'Ask if keyboard and mouse are idle for',
+  minutes: (n: number) => `${n} minutes`,
+  neverAsk: 'Don’t ask',
   noTimedWork: 'Timed work appears here',
   until: 'to',
   now: 'now',
@@ -140,6 +143,8 @@ export const en = {
   awayTitle: 'Count the time you were away?',
   awayText: (name: string, when: string, length: string) =>
     `The clock was running for ${name}, but Stint was closed or the computer was asleep ${when}. That is ${length} hours.`,
+  idleText: (name: string, when: string, length: string) =>
+    `The clock was running for ${name}, but nobody used the keyboard or mouse ${when}. That is ${length} hours.`,
   awayWhen: (a: string, b: string) => `from ${a} to ${b}`,
   count: 'Count it',
   leaveOut: 'Leave it out',
@@ -185,6 +190,9 @@ export const de: Dict = {
   firstRow: 'Wähle ein Projekt oder tippe ein neues ein, dann drücke Start.',
   otherDay: 'Die Uhr läuft nur auf dem heutigen Blatt. Trag die Stunden für diesen Tag in die Zeitspalte ein.',
   prefill: 'Jeden Tag mit den Projekten und Aufgaben des Vortags beginnen',
+  idleAsk: 'Nachfragen, wenn Tastatur und Maus ruhen seit',
+  minutes: (n) => `${n} Minuten`,
+  neverAsk: 'Nicht nachfragen',
   noTimedWork: 'Hier erscheint die erfasste Zeit',
   until: 'bis',
   now: 'jetzt',
@@ -277,6 +285,8 @@ export const de: Dict = {
   awayTitle: 'Zählt die Zeit, in der du weg warst?',
   awayText: (name, when, length) =>
     `Die Uhr lief für ${name}, aber Stint war geschlossen oder der Computer im Ruhezustand, und zwar ${when}. Das sind ${length} Stunden.`,
+  idleText: (name, when, length) =>
+    `Die Uhr lief für ${name}, aber Tastatur und Maus ruhten ${when}. Das sind ${length} Stunden.`,
   awayWhen: (a, b) => `von ${a} bis ${b}`,
   count: 'Mitzählen',
   leaveOut: 'Weglassen',

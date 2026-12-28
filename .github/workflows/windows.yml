@@ -87,6 +87,14 @@ jobs:
             if ($back.Width -ne $full.Width -or $back.Height -ne $full.Height -or $back.Top) { throw 'The full window did not come back' }
           }
 
+          # Nobody touches this machine, so with the limit at one minute Stint has to ask.
+          node -e "new (require('node:sqlite').DatabaseSync)(process.env.DB).exec(\"INSERT OR REPLACE INTO settings VALUES('idle','1')\")" 2>$null
+          Press 'Start'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          Start-Sleep 60
+          foreach ($i in 1..3) { try { Press 'Leave it out'; break } catch { if ($i -eq 3) { throw } } }
+          Write-Host "Asked about idle time within $([int]$clock.Elapsed.TotalSeconds) seconds"
+
           $app.Refresh()
           "Started, language $lang, window '$($app.MainWindowTitle)', app itself $([int]($app.WorkingSet64 / 1MB)) MB"
           $app.CloseMainWindow() | Out-Null

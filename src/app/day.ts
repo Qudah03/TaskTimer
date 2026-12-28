@@ -48,11 +48,26 @@ import { addDays, clock, hm, longDate } from './time';
       <input #fill type="checkbox" [checked]="store.state()?.prefill" (change)="store.run('set_prefill', { on: fill.checked })" />
       {{ t().prefill }}
     </label>
+    @if (store.state()?.idleMinutes != null) {
+      <label class="idle">
+        {{ t().idleAsk }}
+        <select #idle (change)="store.run('set_idle', { minutes: +idle.value })">
+          @for (n of idleChoices(); track n) {
+            <option [value]="n" [selected]="n === store.state()!.idleMinutes">{{ n ? t().minutes(n) : t().neverAsk }}</option>
+          }
+        </select>
+      </label>
+    }
   `,
 })
 export class DaySheet {
   protected readonly store = inject(Store);
   protected readonly t = this.store.t;
+
+  protected readonly idleChoices = computed(() => {
+    const now = this.store.state()?.idleMinutes ?? 0;
+    return [...new Set([5, 10, 15, 30, now, 0])].sort((a, b) => (a || 999) - (b || 999));
+  });
 
   protected readonly title = computed(() => longDate(this.store.viewDay(), this.store.lang()));
   protected readonly isToday = computed(() => this.store.viewDay() === this.store.today());
