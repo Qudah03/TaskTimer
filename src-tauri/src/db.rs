@@ -4,6 +4,7 @@
 //! The timer is never a counter in memory. Starting writes a segment with no
 //! end; stopping fills the end in. A crash therefore cannot lose time.
 
+use crate::t;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -14,7 +15,7 @@ pub type Res<T> = Result<T, String>;
 /// computer slept, and the user is asked whether that time counts.
 pub const GAP_SECONDS: i64 = 180;
 pub const DAY_SECONDS: i64 = 86_400;
-const COLOR_SLOTS: i64 = 8;
+const COLOR_SLOTS: i64 = 7;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS projects(
@@ -72,7 +73,16 @@ pub struct Running {
     pub start: i64,
     /// Time on this row before the current stretch.
     pub seconds: i64,
-    pub label: String,
+    pub project: String,
+    pub task: String,
+}
+
+/// Today's most recently timed row, offered as one-click "Continue".
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Last {
+    pub position: i64,
+    pub project: String,
+    pub task: String,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -97,8 +107,10 @@ pub struct AppState {
     pub running: Option<Running>,
     pub on_break: Option<OpenBreak>,
     pub gap: Option<Gap>,
-    pub rows: i64,
+    pub last: Option<Last>,
     pub prefill: bool,
+    /// "en" or "de"; none until the first launch has picked one.
+    pub lang: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -183,13 +195,13 @@ pub struct Db {
 }
 
 fn e(err: rusqlite::Error) -> String {
-    format!("The database reported a problem: {err}")
+    t!("The database reported a problem: {err}", "Die Datenbank meldet ein Problem: {err}")
 }
 
 fn clean_name(name: &str) -> Res<String> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
-        return Err("Enter a name.".into());
+        return Err(t!("Enter a name.", "Gib einen Namen ein."));
     }
     Ok(name)
 }
@@ -229,7 +241,7 @@ impl Db {
 
     // ---- settings ----
 
-    fn setting(&self, key: &str) -> Res<Option<String>> {
+    pub fn setting(&self, key: &str) -> Res<Option<String>> {
         self.conn
             .query_row("SELECT value FROM settings WHERE key = ?", [key], |r| r.get(0))
             .optional()
@@ -262,14 +274,22 @@ impl Db {
                  WHERE s.end IS NULL"),
                 [],
                 |r| {
-                    let (p, t): (String, String) = (r.get(4)?, r.get(5)?);
-                    let label = match (p.is_empty(), t.is_empty()) {
-                        (true, _) => "Row without a project".to_string(),
-                        (false, true) => p,
-                        (false, false) => format!("{p}, {t}"),
-                    };
-                    Ok(Running { line_id: r.get(0)?, day: r.get(1)?, position: r.get(2)?, start: r.get(3)?, seconds: r.get(6)?, label })
+                    Ok(Running { line_id: r.get(0)?, day: r.get(1)?, position: r.get(2)?, start: r.get(3)?, seconds: r.get(6)?, project: r.get(4)?, task: r.get(5)? })
                 },
+            )
+            .optional()
+            .map_err(e)
+    }
+
+    fn last(&self, today: &str) -> Res<Option<Last>> {
+        self.conn
+            .query_row(
+                "SELECT l.position, COALESCE(p.name, ''), COALESCE(t.name, '')
+                 FROM segments s JOIN lines l ON l.id = s.line_id
+                 LEFT JOIN projects p ON p.id = l.project_id LEFT JOIN tasks t ON t.id = l.task_id
+                 WHERE l.day = ? AND s.end IS NOT NULL ORDER BY s.end DESC LIMIT 1",
+                [today],
+                |r| Ok(Last { position: r.get(0)?, project: r.get(1)?, task: r.get(2)? }),
             )
             .optional()
             .map_err(e)
@@ -295,8 +315,9 @@ impl Db {
             running: self.running()?,
             on_break: self.open_break()?,
             gap: self.gap()?,
-            rows: self.setting("rows")?.and_then(|v| v.parse().ok()).unwrap_or(7),
+            last: self.last(today)?,
             prefill: self.setting("prefill")?.as_deref() != Some("0"),
+            lang: self.setting("lang")?,
         })
     }
 
@@ -325,7 +346,7 @@ impl Db {
 
     pub fn start(&self, day: &str, position: i64, now: i64, today: &str) -> Res<()> {
         if day != today {
-            return Err("The timer only runs on today's sheet. For other days, type the time in.".into());
+            return Err(t!("The timer only runs on today's sheet. For other days, type the time in.", "Die Uhr läuft nur auf dem heutigen Blatt. Trag die Zeit für andere Tage von Hand ein."));
         }
         let line = self.ensure_line(day, position)?;
         if self.running()?.is_some_and(|r| r.line_id == line) {
@@ -467,7 +488,7 @@ impl Db {
                 .optional()
                 .map_err(e)?;
             if owner.is_none() || owner != project_id {
-                return Err("That task belongs to a different project.".into());
+                return Err(t!("That task belongs to a different project.", "Diese Aufgabe gehört zu einem anderen Projekt."));
             }
         }
         let id = self.ensure_line(day, position)?;
@@ -483,11 +504,11 @@ impl Db {
     /// Types over the recorded time of a line.
     pub fn set_seconds(&self, day: &str, position: i64, seconds: i64) -> Res<()> {
         if !(0..=DAY_SECONDS).contains(&seconds) {
-            return Err("A row can hold up to 24 hours.".into());
+            return Err(t!("A row can hold up to 24 hours.", "Eine Zeile fasst höchstens 24 Stunden."));
         }
         let id = self.ensure_line(day, position)?;
         if self.running()?.is_some_and(|r| r.line_id == id) {
-            return Err("Pause or stop the timer before changing this time.".into());
+            return Err(t!("Pause or stop the timer before changing this time.", "Halte die Uhr an, bevor du diese Zeit änderst."));
         }
         self.conn
             .execute(
@@ -501,7 +522,7 @@ impl Db {
 
     pub fn delete_line(&self, id: i64) -> Res<()> {
         if self.running()?.is_some_and(|r| r.line_id == id) {
-            return Err("Stop the timer before deleting this entry.".into());
+            return Err(t!("Stop the timer before deleting this entry.", "Stoppe die Uhr, bevor du diesen Eintrag löschst."));
         }
         self.conn.execute("DELETE FROM lines WHERE id = ?", [id]).map_err(e)?;
         Ok(())
@@ -520,10 +541,10 @@ impl Db {
 
     pub fn set_break_seconds(&self, day: &str, seconds: i64) -> Res<()> {
         if !(0..=DAY_SECONDS).contains(&seconds) {
-            return Err("A break can be up to 24 hours.".into());
+            return Err(t!("A break can be up to 24 hours.", "Eine Pause kann höchstens 24 Stunden dauern."));
         }
         if self.open_break()?.is_some_and(|b| b.day == day) {
-            return Err("Resume work before changing the break time.".into());
+            return Err(t!("Resume work before changing the break time.", "Beende die Pause, bevor du ihre Dauer änderst."));
         }
         self.conn
             .execute(
@@ -628,7 +649,7 @@ impl Db {
         if let Some(id) = self.find_project(name)? {
             return Ok(id);
         }
-        // Each project keeps one colour for good. Past eight, projects share a
+        // Each project keeps one colour for good. Past seven, projects share a
         // neutral grey rather than repeat a hue.
         let taken: Vec<i64> =
             self.all("SELECT color FROM projects WHERE color IS NOT NULL", [], |r| r.get(0))?;
@@ -654,7 +675,7 @@ impl Db {
         self.conn
             .execute(&format!("UPDATE {} SET name = ? WHERE id = ?", kind.table()), params![name, id])
             .map_err(|err| match err.sqlite_error_code() {
-                Some(rusqlite::ErrorCode::ConstraintViolation) => format!("“{name}” already exists."),
+                Some(rusqlite::ErrorCode::ConstraintViolation) => t!("“{name}” already exists.", "„{name}“ gibt es schon."),
                 _ => e(err),
             })?;
         Ok(())
@@ -683,7 +704,7 @@ impl Db {
             )
             .map_err(e)?;
         if used {
-            return Err("This has recorded entries, so it can't be deleted. Archive it instead.".into());
+            return Err(t!("This has recorded entries, so it can't be deleted. Archive it instead.", "Dazu gibt es Einträge, deshalb lässt es sich nicht löschen. Archiviere es stattdessen."));
         }
         let clear = match kind {
             Kind::Project => "project_id = NULL, task_id = NULL",
@@ -825,6 +846,9 @@ mod tests {
         db.pause(T + 120).unwrap();
         db.start(D, 0, T + 180, D).unwrap();
         assert!(db.open_break().unwrap().is_none());
+        db.stop(T + 200).unwrap();
+        assert_eq!(db.state(T + 200, D).unwrap().last.unwrap().position, 0);
+        assert!(db.state(T + 200, "2026-12-29").unwrap().last.is_none());
     }
 
     #[test]
@@ -926,14 +950,14 @@ mod tests {
     }
 
     #[test]
-    fn colours_are_never_reused_past_eight() {
+    fn colours_are_never_reused_past_seven() {
         let db = Db::memory();
         for i in 0..10 {
             db.add_project(&format!("P{i}")).unwrap();
         }
         let got: Vec<_> = db.projects().unwrap().iter().map(|p| p.color).collect();
-        assert_eq!(got[7], Some(7));
-        assert_eq!(got[8..], [None, None]);
+        assert_eq!(got[6], Some(6));
+        assert_eq!(got[7..], [None, None, None]);
     }
 
     #[test]

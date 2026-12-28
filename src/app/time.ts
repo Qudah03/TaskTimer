@@ -4,7 +4,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export function hms(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
 }
 
 export function hm(seconds: number): string {
@@ -28,11 +28,23 @@ export function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function longDate(day: string): string {
-  return utc(day).toLocaleDateString('en-GB', {
+export type Lang = 'en' | 'de';
+
+export function longDate(day: string, lang: Lang): string {
+  return utc(day).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
+    // The year only when it isn't this one.
+    year: day.startsWith(String(new Date().getFullYear())) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export function shortDate(day: string, lang: Lang): string {
+  return utc(day).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   });

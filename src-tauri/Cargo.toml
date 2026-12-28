@@ -24,6 +24,9 @@ csv = "1.4"
 encoding_rs = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 
+# Small download first: the app is installed on many machines and does little work.
 [profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
 strip = true
-lto = "thin"

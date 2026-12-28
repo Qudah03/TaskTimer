@@ -1,53 +1,57 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
+import { Clock } from './clock';
 import { DaySheet } from './day';
+import { Icon } from './icon';
 import { ImportPage } from './import';
 import { Projects } from './projects';
 import { Store, View } from './store';
 import { Timesheet } from './timesheet';
-import { clock, hm, hms, isoDate, longDate } from './time';
+import { clock, hm, isoDate, longDate } from './time';
 
 @Component({
   selector: 'app-root',
-  imports: [DaySheet, Timesheet, Projects, ImportPage],
+  imports: [Clock, DaySheet, Icon, ImportPage, Projects, Timesheet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header>
-      <nav>
-        @for (t of tabs; track t[0]) {
-          <button [attr.aria-current]="store.view() === t[0] ? 'page' : null" (click)="store.view.set(t[0])">{{ t[1] }}</button>
+    @if (store.state()) {
+      <header>
+        <nav>
+          @for (v of views; track v) {
+            <button [attr.aria-current]="store.view() === v ? 'page' : null" (click)="store.view.set(v)">
+              <app-icon [name]="v" />{{ t()[v] }}
+            </button>
+          }
+        </nav>
+        <div class="lang" role="group" [attr.aria-label]="t().language">
+          <button lang="en" title="English" [attr.aria-pressed]="store.lang() === 'en'" (click)="store.setLang('en')">EN</button>
+          <button lang="de" title="Deutsch" [attr.aria-pressed]="store.lang() === 'de'" (click)="store.setLang('de')">DE</button>
+        </div>
+      </header>
+      <app-clock />
+      <main>
+        @switch (store.view()) {
+          @case ('day') { <app-day class="page" /> }
+          @case ('timesheet') { @defer (on immediate) { <app-timesheet class="page" /> } }
+          @case ('projects') { @defer (on immediate) { <app-projects class="page" /> } }
+          @case ('import') { @defer (on immediate) { <app-import class="page" /> } }
         }
-      </nav>
-      @if (store.state()?.running; as r) {
-        <button class="lamp" title="Go to this row" (click)="store.openDay(r.day)">
-          <span class="num">{{ elapsed() }}</span>&ngsp;<bdi>{{ r.label }}</bdi>
-        </button>
-      } @else if (store.state()?.onBreak) {
-        <span class="lamp off">On a break</span>
-      }
-    </header>
-    <main>
-      @switch (store.view()) {
-        @case ('day') { <app-day /> }
-        @case ('timesheet') { <app-timesheet /> }
-        @case ('projects') { <app-projects /> }
-        @case ('import') { <app-import /> }
-      }
-    </main>
-
-    @if (store.error()) {
-      <div class="toast" role="alert">{{ store.error() }} <button class="small" (click)="store.error.set('')">Close</button></div>
+      </main>
     }
 
-    <dialog #gap (cancel)="$event.preventDefault()" aria-labelledby="gap-title">
-      @if (gapText(); as g) {
-        <h2 id="gap-title">Count the time you were away?</h2>
-        <p>
-          The timer for <strong><bdi>{{ g.label }}</bdi></strong> was on, but Stint was closed or the computer was asleep
-          {{ g.when }}. That is {{ g.length }}.
-        </p>
-        <div class="buttons">
-          <button (click)="store.run('resolve_gap', { keep: true })">Count it</button>
-          <button class="primary" (click)="store.run('resolve_gap', { keep: false })">Leave it out</button>
+    @if (store.error()) {
+      <div class="toast" role="alert">
+        <span>{{ store.error() }}</span>
+        <button class="plain" [attr.aria-label]="t().close" (click)="store.error.set('')"><app-icon name="close" /></button>
+      </div>
+    }
+
+    <dialog #gap (cancel)="$event.preventDefault()" aria-labelledby="gap-title" aria-describedby="gap-text">
+      @if (gapText(); as text) {
+        <h1 id="gap-title">{{ t().awayTitle }}</h1>
+        <p id="gap-text">{{ text }}</p>
+        <div class="actions">
+          <button (click)="store.run('resolve_gap', { keep: true })">{{ t().count }}</button>
+          <button class="primary" (click)="store.run('resolve_gap', { keep: false })">{{ t().leaveOut }}</button>
         </div>
       }
     </dialog>
@@ -55,25 +59,18 @@ import { clock, hm, hms, isoDate, longDate } from './time';
 })
 export class App {
   protected readonly store = inject(Store);
-  protected readonly tabs: [View, string][] = [
-    ['day', 'Day sheet'],
-    ['timesheet', 'Timesheet'],
-    ['projects', 'Projects'],
-    ['import', 'Import'],
-  ];
+  protected readonly t = this.store.t;
+  protected readonly views: View[] = ['day', 'timesheet', 'projects', 'import'];
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('gap');
 
-  protected readonly elapsed = computed(() => hms(this.store.runningTotal()));
   protected readonly gapText = computed(() => {
     const s = this.store.state();
     if (!s?.gap || !s.running) return null;
     const { start, end } = s.gap;
-    const [a, b] = [start, end].map((t) => isoDate(new Date(t * 1000)));
-    return {
-      label: s.running.label,
-      when: a === b ? `from ${clock(start)} to ${clock(end)}` : `from ${longDate(a)} ${clock(start)} to ${longDate(b)} ${clock(end)}`,
-      length: `${hm(end - start)} hours`,
-    };
+    const lang = this.store.lang();
+    const days = [start, end].map((x) => isoDate(new Date(x * 1000)));
+    const [a, b] = [start, end].map((x, i) => (days[0] === days[1] ? clock(x) : `${longDate(days[i], lang)}, ${clock(x)}`));
+    return this.t().awayText(this.store.name(s.running), this.t().awayWhen(a, b), hm(end - start));
   });
 
   constructor() {

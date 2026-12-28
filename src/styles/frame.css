@@ -1,0 +1,59 @@
+/* Tabs, the clock band, and the page they frame. */
+app-root { display: flex; flex-direction: column; height: 100%; }
+header, app-clock .inner, .page { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: var(--gutter); }
+header { display: flex; align-items: stretch; justify-content: space-between; gap: var(--s3); }
+nav { display: flex; gap: var(--s6); }
+nav button { gap: var(--s2); min-height: 2.75rem; padding: 0; border: 0; border-block: 3px solid transparent; border-radius: 0; background: none; color: var(--quiet); }
+nav button:hover:enabled { background: none; border-color: transparent; color: var(--ink); }
+nav button[aria-current], nav button[aria-current]:hover:enabled { color: var(--ink); border-bottom-color: var(--pine); }
+.lang { display: flex; align-items: center; }
+.lang button { min-height: 1.75rem; padding: 0 var(--s2); border: 0; background: none; color: var(--quiet); font-size: var(--small); }
+.lang button[aria-pressed='true'] { background: var(--line); color: var(--ink); }
+
+app-clock { flex: none; border-block: 1px solid var(--line); background: var(--sheet); transition: background-color var(--quick); }
+app-clock.running { background: var(--amber); border-color: var(--amber); }
+app-clock.break { background: var(--amber-dim); border-color: var(--amber-dim); }
+app-clock .inner { display: flex; align-items: center; gap: var(--s2); min-height: 4.5rem; padding-block: var(--s2); }
+app-clock .figure { min-width: 3.4em; margin-right: var(--s4); font: 600 var(--clock) / 1 var(--figures); font-variant-numeric: tabular-nums; }
+app-clock .what { display: grid; justify-content: start; justify-items: start; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; font-weight: 400; line-height: 1.3; text-align: left; }
+app-clock .what > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+app-clock .what strong { font-size: 1.0625rem; }
+app-clock button.what:hover:enabled { background: none; text-decoration: underline; text-underline-offset: 0.2em; }
+app-clock.off .what span { color: var(--quiet); }
+app-clock.running button:not(.what, .primary), app-clock.break button:not(.primary) { background: none; border-color: var(--ink); }
+app-clock.running button:not(.what, .primary):hover, app-clock.break button:not(.primary):hover { background: var(--sheet); }
+
+main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.page { display: block; padding-block: var(--s6) var(--s12); }
+.heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s4) var(--s6); margin-bottom: var(--s6); }
+.hint { max-width: 65ch; margin-bottom: var(--s3); color: var(--quiet); }
+.done { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s4); overflow-wrap: anywhere; }
+.done app-icon { color: var(--pine); }
+.blank-state { display: grid; justify-items: start; gap: var(--s3); max-width: 34rem; padding-top: var(--s8); }
+.blank-state p { color: var(--quiet); }
+.blank-state .done { margin: 0; color: var(--ink); }
+.blank-state > button { margin-top: var(--s3); }
+.fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s4); }
+.fields label { display: grid; gap: var(--s1); }
+.fields label > span { font-size: var(--small); color: var(--quiet); }
+
+@media (max-width: 40rem) {
+  nav { gap: var(--s4); }
+  nav app-icon { display: none; }
+  app-clock .inner { min-height: 3.75rem; }
+  app-clock .figure { margin-right: var(--s2); }
+  app-clock.running button:not(.what), app-clock.break button { width: var(--control); padding: 0; }
+  app-clock.running button:not(.what) span, app-clock.break button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .page { padding-block: var(--s4) var(--s8); }
+  .heading { margin-bottom: var(--s4); }
+}
+@media (max-height: 34rem) {
+  app-clock .inner { min-height: 3.25rem; }
+  .page { padding-top: var(--s3); }
+}
+@media (max-width: 22rem) {
+  header { padding-inline: var(--s3); gap: var(--s2); }
+  nav { gap: var(--s2); }
+  nav button { font-size: var(--small); }
+  .lang button { padding-inline: var(--s1); }
+}

@@ -3,6 +3,8 @@
 
 use crate::db::{Db, NewLine, Res, DAY_SECONDS};
 use crate::parse::{cell_date, cell_duration, cell_text, cell_time_of_day, DateOrder};
+use crate::export::{unguard, GERMAN};
+use crate::t;
 use calamine::{open_workbook_auto, Data, Reader};
 use chrono::{Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
@@ -80,12 +82,18 @@ struct Parsed {
     span: Option<(i64, i64)>,
 }
 
+impl Mapping {
+    fn known(&self) -> usize {
+        [self.date, self.project, self.task, self.note, self.duration, self.start, self.end].iter().flatten().count()
+    }
+}
+
 fn read(path: &Path, sheet: Option<&str>) -> Res<Table> {
     let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
     let mut table = match ext.as_str() {
         "csv" | "tsv" | "txt" => read_csv(path)?,
         "xlsx" | "xls" | "xlsm" | "xlsb" | "ods" => read_workbook(path, sheet)?,
-        _ => return Err("Choose a CSV or Excel file (.csv, .xlsx, .xls, .ods).".into()),
+        _ => return Err(t!("Choose a CSV or Excel file (.csv, .xlsx, .xls, .ods).", "Wähle eine CSV- oder Excel-Datei (.csv, .xlsx, .xls, .ods).")),
     };
     table.rows.retain(|(_, cells)| cells.iter().any(|c| !cell_text(c).is_empty()));
     // Title lines above the table have one filled cell; the header has more.
@@ -94,13 +102,13 @@ fn read(path: &Path, sheet: Option<&str>) -> Res<Table> {
         table.rows.drain(..head);
     }
     if table.rows.is_empty() {
-        return Err("This sheet is empty.".into());
+        return Err(t!("This sheet is empty.", "Dieses Blatt ist leer."));
     }
     Ok(table)
 }
 
 fn read_csv(path: &Path) -> Res<Table> {
-    let bytes = std::fs::read(path).map_err(|e| format!("The file could not be opened: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| t!("The file could not be opened: {e}", "Die Datei ließ sich nicht öffnen: {e}"))?;
     // Excel on Windows writes CSV in the system code page unless told otherwise.
     let text = match encoding_rs::Encoding::for_bom(&bytes) {
         Some((enc, _)) => enc.decode(&bytes).0.into_owned(),
@@ -112,7 +120,15 @@ fn read_csv(path: &Path) -> Res<Table> {
     let head: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).take(5).collect();
     let delimiter = [b';', b'\t', b',']
         .into_iter()
-        .max_by_key(|d| head.iter().map(|l| l.bytes().filter(|b| b == d).count()).max().unwrap_or(0))
+        // The right one splits some line into known column names. Counting alone
+        // would let a note full of commas win.
+        .max_by_key(|d| {
+            let score = |l: &&str| {
+                let cells: Vec<String> = l.split(*d as char).map(|c| c.trim_matches(['"', ' ']).to_string()).collect();
+                (guess(&cells).known(), cells.len())
+            };
+            head.iter().map(score).max()
+        })
         .unwrap();
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
@@ -123,24 +139,24 @@ fn read_csv(path: &Path) -> Res<Table> {
     // The reader's own line count is off after \r\n, so count from its offset.
     let (raw, mut at, mut line) = (text.as_bytes(), 0, 1);
     for record in reader.records() {
-        let record = record.map_err(|e| format!("The CSV file could not be read: {e}"))?;
+        let record = record.map_err(|e| t!("The CSV file could not be read: {e}", "Die CSV-Datei ließ sich nicht lesen: {e}"))?;
         let begins = record.position().map_or(0, |p| p.byte() as usize);
         while at < raw.len() && (at < begins || matches!(raw[at], b'\r' | b'\n')) {
             line += usize::from(raw[at] == b'\n');
             at += 1;
         }
-        rows.push((line, record.iter().map(|c| Data::String(c.trim().to_string())).collect()));
+        rows.push((line, record.iter().map(|c| Data::String(unguard(c.trim()).to_string())).collect()));
     }
     Ok(Table { sheets: vec![], sheet: None, rows })
 }
 
 fn read_workbook(path: &Path, sheet: Option<&str>) -> Res<Table> {
-    let fail = |e: calamine::Error| format!("The workbook could not be read. If it is open in Excel, close it and try again. ({e})");
+    let fail = |e: calamine::Error| t!("The workbook could not be read. If it is open in Excel, close it and try again. ({e})", "Die Arbeitsmappe ließ sich nicht lesen. Falls sie in Excel offen ist, schließe sie und versuche es noch einmal. ({e})");
     let mut book = open_workbook_auto(path).map_err(fail)?;
     let sheets = book.sheet_names();
     let name = match sheet {
         Some(s) if sheets.iter().any(|x| x == s) => s.to_string(),
-        _ => sheets.first().cloned().ok_or("This workbook has no sheets.")?,
+        _ => sheets.first().cloned().ok_or_else(|| t!("This workbook has no sheets.", "Diese Arbeitsmappe hat keine Blätter."))?,
     };
     let range = book.worksheet_range(&name).map_err(fail)?;
     let first = range.start().map_or(0, |(r, _)| r as usize) + 1;
@@ -149,6 +165,16 @@ fn read_workbook(path: &Path, sheet: Option<&str>) -> Res<Table> {
 }
 
 fn guess(columns: &[String]) -> Mapping {
+    let mut map = guess_names(columns);
+    // Our own German export has the exact time under "Zeit". In other files that
+    // is often a time of day, so there "Stunden" goes first.
+    if columns.iter().eq(GERMAN.head) {
+        map.duration = GERMAN.head.iter().position(|h| *h == "Zeit");
+    }
+    map
+}
+
+fn guess_names(columns: &[String]) -> Mapping {
     let mut taken = HashSet::new();
     let mut find = |names: &[&str]| {
         let norm: Vec<String> = columns.iter().map(|c| c.trim().to_lowercase()).collect();
@@ -177,7 +203,10 @@ pub fn open(path: &Path, sheet: Option<&str>) -> Res<Opened> {
     let columns: Vec<String> = (0..width)
         .map(|i| {
             let name = table.rows[0].1.get(i).map(cell_text).unwrap_or_default();
-            if name.is_empty() { format!("Column {}", i + 1) } else { name }
+            if name.is_empty() { {
+                let n = i + 1;
+                t!("Column {n}", "Spalte {n}")
+            } } else { name }
         })
         .collect();
     let mapping = guess(&columns);
@@ -194,12 +223,11 @@ fn parse_row(row: usize, cells: &[Data], map: &Mapping, order: DateOrder) -> Res
     let text = |i| cell(i).map(cell_text).unwrap_or_default();
     let tidy = |s: String| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let (project, task) = (tidy(text(map.project)), tidy(text(map.task)));
-    let bad = |c: &Data, what: &str| format!("“{}” is not {what}.", cell_text(c));
 
-    let typed = cell(map.duration).map(|c| cell_duration(c).ok_or_else(|| bad(c, "a duration"))).transpose()?;
-    let clock = |i| cell(i).map(|c| cell_time_of_day(c).ok_or_else(|| bad(c, "a time of day"))).transpose();
+    let typed = cell(map.duration).map(|c| cell_duration(c).ok_or_else(|| { let x = cell_text(c); t!("“{x}” is not a duration.", "„{x}“ ist keine Dauer.") })).transpose()?;
+    let clock = |i| cell(i).map(|c| cell_time_of_day(c).ok_or_else(|| { let x = cell_text(c); t!("“{x}” is not a time of day.", "„{x}“ ist keine Uhrzeit.") })).transpose();
     let (start, end) = (clock(map.start)?, clock(map.end)?);
-    let day = cell(map.date).map(|c| cell_date(c, order).ok_or_else(|| bad(c, "a date"))).transpose()?;
+    let day = cell(map.date).map(|c| cell_date(c, order).ok_or_else(|| { let x = cell_text(c); t!("“{x}” is not a date.", "„{x}“ ist kein Datum.") })).transpose()?;
 
     let worked = match (start, end) {
         // An end before the start means the work ran past midnight.
@@ -209,7 +237,7 @@ fn parse_row(row: usize, cells: &[Data], map: &Mapping, order: DateOrder) -> Res
     let seconds = typed.or(worked.map(|(a, b)| b - a)).filter(|s| *s > 0);
     if project.is_empty() {
         if !task.is_empty() {
-            return Err("This row has a task but no project.".into());
+            return Err(t!("This row has a task but no project.", "Diese Zeile hat eine Aufgabe, aber kein Projekt."));
         }
         if seconds.is_none() {
             return Ok(None);
@@ -217,10 +245,10 @@ fn parse_row(row: usize, cells: &[Data], map: &Mapping, order: DateOrder) -> Res
     }
     if let Some(s) = seconds {
         if day.is_none() {
-            return Err("This row has hours but no date.".into());
+            return Err(t!("This row has hours but no date.", "Diese Zeile hat Stunden, aber kein Datum."));
         }
         if s > DAY_SECONDS {
-            return Err("This row has more than 24 hours for one day.".into());
+            return Err(t!("This row has more than 24 hours for one day.", "Diese Zeile hat mehr als 24 Stunden an einem Tag."));
         }
     }
     let span = match (day, worked, seconds) {
@@ -233,7 +261,7 @@ fn parse_row(row: usize, cells: &[Data], map: &Mapping, order: DateOrder) -> Res
 /// With `commit` false this only reports what would happen.
 pub fn run(db: &Db, path: &Path, sheet: Option<&str>, map: &Mapping, order: DateOrder, now: i64, commit: bool) -> Res<Summary> {
     if map.project.is_none() {
-        return Err("Choose which column holds the project.".into());
+        return Err(t!("Choose which column holds the project.", "Wähle die Spalte mit dem Projekt."));
     }
     let table = read(path, sheet)?;
     let mut out = Summary::default();

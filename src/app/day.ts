@@ -1,90 +1,82 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Icon } from './icon';
 import { Row } from './row';
+import { Ruler } from './ruler';
 import { Store } from './store';
-import { Timeline } from './timeline';
 import { addDays, clock, hm, longDate } from './time';
 
 @Component({
   selector: 'app-day',
-  imports: [Row, Timeline],
+  imports: [Icon, Row, Ruler],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bar">
-      <button class="icon" aria-label="Previous day" (click)="go(-1)">‹</button>
-      <h1>{{ title() }}</h1>
-      <button class="icon" aria-label="Next day" (click)="go(1)">›</button>
-      @if (!isToday()) {
-        <button (click)="store.openDay(store.today())">Back to today</button>
-        <span class="quiet">Type hours straight into the time boxes</span>
-      }
-    </div>
-
-    <div class="rows">
-      @for (r of rows(); track r.key) {
-        <app-row [day]="r.day" [position]="r.position" [line]="r.line" />
-      }
-    </div>
-
-    <footer>
-      <app-timeline />
+    <div class="heading">
+      <div class="date">
+        <button class="plain" [attr.aria-label]="t().previousDay" [title]="t().previousDay" (click)="go(-1)"><app-icon name="previous" /></button>
+        <h1>{{ title() }}</h1>
+        <button class="plain" [attr.aria-label]="t().nextDay" [title]="t().nextDay" (click)="go(1)"><app-icon name="next" /></button>
+        @if (!isToday()) {
+          <button (click)="store.openDay(store.today())">{{ t().today }}</button>
+        }
+      </div>
       <div class="figures">
-        <div class="figure">
-          <span>Worked</span><strong>{{ worked() }}</strong>
-        </div>
-        <label class="figure">
-          <span>Started</span>
+        <label>
+          <span>{{ t().started }}</span>
           <input #start [value]="workStart()" placeholder="–" autocomplete="off" (change)="set('set_work_start', start)" (keydown.enter)="start.blur()" />
         </label>
-        <label class="figure">
-          <span>Break</span>
+        <label>
+          <span>{{ t().breakTime }}</span>
           <input #pause [value]="breakTime()" autocomplete="off" [readOnly]="onBreakHere()" (change)="set('set_break', pause)" (keydown.enter)="pause.blur()" />
         </label>
-        <div class="options">
-          <label>Rows
-            <select #count (change)="store.run('set_rows', { rows: +count.value })">
-              @for (n of counts; track n) {
-                <option [value]="n" [selected]="n === store.state()?.rows">{{ n }}</option>
-              }
-            </select>
-          </label>
-          <label class="check" title="Copies the projects and tasks of the last day you used, without notes or time">
-            <input #fill type="checkbox" [checked]="store.state()?.prefill" (change)="store.run('set_prefill', { on: fill.checked })" />
-            Start each day with the last day's tasks
-          </label>
-        </div>
-        <div class="controls">
-          @if (store.state()?.onBreak) {
-            <button class="primary" (click)="store.run('resume_timer')">Resume</button>
-          } @else {
-            <button [disabled]="!store.state()?.running" (click)="store.run('pause_timer')">Pause</button>
-          }
-          <button [disabled]="!store.state()?.running && !store.state()?.onBreak" (click)="store.run('stop_timer')">Stop</button>
+        <div class="worked">
+          <span>{{ t().worked }}</span>
+          <strong>{{ worked() }}</strong>
         </div>
       </div>
-    </footer>
+    </div>
+    <app-ruler />
+
+    @if (!isToday() || !used().length) {
+      <p class="hint">{{ isToday() ? t().firstRow : t().otherDay }}</p>
+    }
+    <div class="ledger">
+      @for (r of rows(); track r.key; let i = $index) {
+        <app-row [day]="r.day" [position]="r.position" [number]="i + 1" [line]="r.line" [lead]="i === lead()" />
+      }
+    </div>
+    <label class="check prefill">
+      <input #fill type="checkbox" [checked]="store.state()?.prefill" (change)="store.run('set_prefill', { on: fill.checked })" />
+      {{ t().prefill }}
+    </label>
   `,
 })
 export class DaySheet {
   protected readonly store = inject(Store);
-  protected readonly counts = Array.from({ length: 20 }, (_, i) => i + 1);
+  protected readonly t = this.store.t;
 
-  protected readonly title = computed(() => longDate(this.store.viewDay()));
+  protected readonly title = computed(() => longDate(this.store.viewDay(), this.store.lang()));
   protected readonly isToday = computed(() => this.store.viewDay() === this.store.today());
 
+  protected readonly used = computed(() => {
+    const active = this.store.state()?.running?.lineId ?? this.store.state()?.onBreak?.lineId;
+    return (this.store.day()?.lines ?? []).filter((l) => l.projectId != null || l.note || l.seconds || l.id === active);
+  });
+
+  /** The rows in use and one blank row to add the next. */
   protected readonly rows = computed(() => {
-    const sheet = this.store.day();
-    if (!sheet) return [];
-    const byPosition = new Map(sheet.lines.map((l) => [l.position, l]));
-    const last = Math.max(-1, ...sheet.lines.filter((l) => l.projectId != null || l.note || l.seconds).map((l) => l.position));
-    const running = this.store.state()?.running;
-    const live = running?.day === sheet.day ? running.position : -1;
-    const n = Math.max(this.store.state()?.rows ?? 7, last + 1, live + 1);
-    return Array.from({ length: n }, (_, position) => ({
-      key: `${sheet.day}:${position}`,
-      day: sheet.day,
-      position,
-      line: byPosition.get(position),
-    }));
+    const day = this.store.day()?.day;
+    if (!day) return [];
+    const next = Math.max(-1, ...this.used().map((l) => l.position)) + 1;
+    return [
+      ...this.used().map((line) => ({ key: `${day}:${line.position}`, day, position: line.position, line })),
+      { key: `${day}:${next}`, day, position: next, line: undefined },
+    ];
+  });
+
+  /** With the clock off and nothing to continue, the first row's Start leads. */
+  protected readonly lead = computed(() => {
+    const s = this.store.state();
+    return !s || s.running || s.onBreak || s.last ? -1 : 0;
   });
 
   protected readonly worked = computed(() => {
