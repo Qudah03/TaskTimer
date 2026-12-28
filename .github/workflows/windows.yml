@@ -56,7 +56,7 @@ jobs:
             }
           }
           if (!$lang) { throw 'The interface did not load' }
-          # Shrink to the corner bar and back, twice, by pressing the real buttons.
+          # Shrink to the corner widget and back, by pressing the real buttons.
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           Add-Type 'using System; using System.Runtime.InteropServices; public struct R { public int L, T, Rt, B; }
             public static class Win { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); }'
@@ -94,8 +94,8 @@ jobs:
           }
           $full = Look 'Full'
           foreach ($i in 1..6) {
-            Press 'Shrink to a small bar'
-            if (!(Await "Bar $i" { param($w) $w.Height -le 80 -and $w.Width -le 460 -and $w.Top })) { $problems += "bar $i"; break }
+            Press 'Shrink to a widget'
+            if (!(Await "Widget $i" { param($w) $w.Height -le 330 -and $w.Width -le 260 -and $w.Top })) { $problems += "widget $i"; break }
             Press 'Open the full window'
             if (!(Await "Full window $i" { param($w) $w.Width -eq $full.Width -and $w.Height -eq $full.Height -and !$w.Top })) { $problems += "full window $i"; break }
           }

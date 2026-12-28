@@ -24,15 +24,28 @@ app-clock.off .what span { color: var(--quiet); }
 app-clock.running button:not(.what, .primary), app-clock.break button:not(.primary) { background: none; border-color: var(--ink); }
 app-clock.running button:not(.what, .primary):hover, app-clock.break button:not(.primary):hover { background: var(--sheet); }
 
-/* The clock as a bar in the corner of the screen */
-app-mini { display: flex; align-items: center; gap: var(--s1); height: 100%; padding: 0 var(--s1) 0 0; border: 1px solid var(--ink); background: var(--sheet); }
-app-mini.running { background: var(--amber); }
-app-mini.break { background: var(--amber-dim); }
-app-mini .figure { align-self: stretch; display: flex; align-items: center; min-width: 5.5rem; padding-left: var(--s3); font: 600 1.5rem / 1 var(--figures); font-variant-numeric: tabular-nums; cursor: move; }
-app-mini select { flex: 1; width: 0; border-color: transparent; background-color: transparent; font-weight: 600; }
-app-mini button { flex: none; width: var(--control); padding: 0; }
-app-mini button:not(.primary) { border-color: transparent; background: none; color: var(--ink); }
-app-mini button:not(.primary):hover:enabled { border-color: var(--ink); background: none; }
+/* The clock as a widget in the corner of the screen. Its colour is --tone; as
+   glass, some of the desktop shows through it. */
+html.mini, html.mini body { background: none; overflow: hidden; }
+app-mini { --tone: var(--sheet); position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s2); height: 100%; padding: var(--s3); border: 1px solid var(--edge); border-radius: var(--widget); background: var(--tone); cursor: move; }
+app-mini.running { --tone: var(--amber); }
+app-mini.break { --tone: var(--amber-dim); }
+app-mini.glass { border-color: var(--glint); background: color-mix(in srgb, var(--tone) var(--glass), transparent); }
+app-mini .dial { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); width: 10rem; min-height: 0; }
+app-mini .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+app-mini circle { fill: none; stroke: var(--ink); stroke-width: 6; transform: rotate(-90deg); transform-origin: center; }
+app-mini .hour { opacity: 0.22; }
+app-mini .figure { font: 600 var(--clock) / 1 var(--figures); font-variant-numeric: tabular-nums; }
+app-mini .today { font-size: var(--small); line-height: 1.2; font-variant-numeric: tabular-nums; }
+app-mini select { flex: none; width: 100%; border-color: transparent; background-color: transparent; font-weight: 600; cursor: default; }
+app-mini button { cursor: default; border-radius: var(--round); }
+app-mini .actions { flex: none; flex-wrap: nowrap; align-self: stretch; min-height: var(--control); }
+app-mini .actions button { width: var(--control); padding: 0; }
+app-mini .actions .primary { flex: 1; }
+app-mini .actions button:not(.primary) { border-color: var(--ink); background: none; }
+app-mini .actions button:not(.primary):hover:enabled { background: var(--sheet); }
+app-mini .grow { position: absolute; top: var(--s1); right: var(--s1); min-width: 1.75rem; min-height: 1.75rem; color: var(--ink); }
+app-mini .grow:hover:enabled { background: none; border-color: var(--ink); }
 
 main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .page { display: block; padding-block: var(--s6) var(--s12); }

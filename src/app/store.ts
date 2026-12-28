@@ -86,8 +86,10 @@ export class Store {
   readonly day = signal<Day | null>(null);
   readonly projects = signal<Project[]>([]);
   readonly error = signal('');
-  /** The window is shrunk to the bar in the corner. */
+  /** The window is shrunk to the widget in the corner. */
   readonly mini = signal(false);
+  /** What is behind the widget shines through. */
+  readonly glass = signal(false);
   /** Goes up whenever recorded data changed, so open reports reload. */
   readonly revision = signal(0);
 
@@ -131,8 +133,9 @@ export class Store {
   async setMini(on: boolean) {
     try {
       const zoom = window.devicePixelRatio / (await getCurrentWindow().scaleFactor());
-      await invoke('set_mini', { on, zoom });
+      this.glass.set(await invoke<boolean>('set_mini', { on, zoom }));
       this.mini.set(on);
+      document.documentElement.classList.toggle('mini', on);
     } catch (e) {
       this.fail(e);
     }

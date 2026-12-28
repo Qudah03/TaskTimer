@@ -49,6 +49,11 @@
   --control: 2.25rem;
 
   --corner: 3px;
+  /* The widget only: the corners Windows 11 gives its own, and how much of the colour stays on glass. */
+  --widget: 8px;
+  --round: 1.125rem;
+  --glass: 72%;
+  --glint: rgb(255 255 255 / 0.6);
   --quick: 120ms ease-out;
 }
 @media (max-width: 40rem) {

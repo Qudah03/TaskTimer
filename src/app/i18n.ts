@@ -29,10 +29,11 @@ export const en = {
   saysBreak: 'On a break',
   saysOff: 'Clock stopped',
 
-  smallWindow: 'Shrink to a small bar',
+  smallWindow: 'Shrink to a widget',
   fullWindow: 'Open the full window',
   chooseTask: 'Choose a task',
   dragBar: 'Drag to move',
+  todayTotal: (time: string) => `Today ${time}`,
 
   // Day
   previousDay: 'Previous day',
@@ -176,10 +177,11 @@ export const de: Dict = {
   saysRunning: (name) => `Uhr läuft für ${name}`,
   saysBreak: 'Pause läuft',
   saysOff: 'Uhr gestoppt',
-  smallWindow: 'Als kleine Leiste zeigen',
+  smallWindow: 'Zum Widget verkleinern',
   fullWindow: 'Großes Fenster öffnen',
   chooseTask: 'Aufgabe wählen',
   dragBar: 'Zum Verschieben ziehen',
+  todayTotal: (time) => `Heute ${time}`,
 
   previousDay: 'Vorheriger Tag',
   nextDay: 'Nächster Tag',
