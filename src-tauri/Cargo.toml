@@ -1,6 +1,6 @@
 [package]
 name = "stint"
-version = "0.2.0"
+version = "0.3.0"
 license = "MIT"
 description = "Desktop time tracker for projects and tasks"
 edition = "2021"
