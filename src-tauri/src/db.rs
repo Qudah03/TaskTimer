@@ -14,6 +14,8 @@ pub type Res<T> = Result<T, String>;
 /// Silence longer than this while a timer runs means the app was closed or the
 /// computer slept, and the user is asked whether that time counts.
 pub const GAP_SECONDS: i64 = 180;
+/// Minutes without keyboard or mouse before asking, unless set otherwise.
+const IDLE_MINUTES: i64 = 10;
 pub const DAY_SECONDS: i64 = 86_400;
 const COLOR_SLOTS: i64 = 7;
 
@@ -97,6 +99,9 @@ pub struct OpenBreak {
 pub struct Gap {
     pub start: i64,
     pub end: i64,
+    /// Stint was running, but nobody used the keyboard or mouse.
+    #[serde(default)]
+    pub idle: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -109,6 +114,8 @@ pub struct AppState {
     pub gap: Option<Gap>,
     pub last: Option<Last>,
     pub prefill: bool,
+    /// Minutes without input before asking, 0 for never; none if this system can't tell.
+    pub idle_minutes: Option<i64>,
     /// "en" or "de"; none until the first launch has picked one.
     pub lang: Option<String>,
 }
@@ -304,6 +311,14 @@ impl Db {
             .map_err(e)
     }
 
+    fn idle_minutes(&self) -> Res<i64> {
+        Ok(self.setting("idle")?.and_then(|v| v.parse().ok()).unwrap_or(IDLE_MINUTES))
+    }
+
+    fn set_gap(&self, gap: Gap) -> Res<()> {
+        self.set_setting("gap", &serde_json::to_string(&gap).unwrap())
+    }
+
     pub fn gap(&self) -> Res<Option<Gap>> {
         Ok(self.setting("gap")?.and_then(|v| serde_json::from_str(&v).ok()))
     }
@@ -317,6 +332,7 @@ impl Db {
             gap: self.gap()?,
             last: self.last(today)?,
             prefill: self.setting("prefill")?.as_deref() != Some("0"),
+            idle_minutes: if crate::idle::supported() { Some(self.idle_minutes()?) } else { None },
             lang: self.setting("lang")?,
         })
     }
@@ -380,25 +396,44 @@ impl Db {
 
     /// Called at launch and every few seconds. Returns true when something the
     /// interface shows has changed.
-    pub fn heartbeat(&self, now: i64, today: &str) -> Res<bool> {
+    pub fn heartbeat(&self, now: i64, today: &str, idle: Option<i64>) -> Res<bool> {
         let last: Option<i64> = self.setting("last_seen")?.and_then(|v| v.parse().ok());
         self.set_setting("last_seen", &now.to_string())?;
         let Some(last) = last else { return Ok(false) };
         if now - last <= GAP_SECONDS {
-            return Ok(false);
+            return self.check_idle(now, idle);
         }
         if let Some(run) = self.running()? {
-            let start = match self.gap()? {
-                Some(g) => g.start,
-                None => last.max(run.start),
+            let (start, idle) = match self.gap()? {
+                Some(g) => (g.start, g.idle),
+                None => (last.max(run.start), false),
             };
-            self.set_setting("gap", &serde_json::to_string(&Gap { start, end: now }).unwrap())?;
+            self.set_gap(Gap { start, end: now, idle })?;
             return Ok(true);
         }
         if self.open_break()?.is_some_and(|b| b.day != today) {
             // The app was closed during a break and opened on another day.
             self.close_open(last)?;
         }
+        Ok(true)
+    }
+
+    /// Notes the time without keyboard or mouse. It grows until the user is back.
+    fn check_idle(&self, now: i64, idle: Option<i64>) -> Res<bool> {
+        let (Some(idle), Some(run)) = (idle, self.running()?) else { return Ok(false) };
+        let since = (now - idle).max(run.start);
+        let start = match self.gap()? {
+            Some(g) if g.idle && since <= g.end => g.start,
+            Some(_) => return Ok(false),
+            None => {
+                let minutes = self.idle_minutes()?;
+                if minutes == 0 || now - since < minutes * 60 {
+                    return Ok(false);
+                }
+                since
+            }
+        };
+        self.set_gap(Gap { start, end: now, idle: true })?;
         Ok(true)
     }
 
@@ -880,9 +915,9 @@ mod tests {
         for keep in [false, true] {
             let db = Db::memory();
             db.start(D, 0, T, D).unwrap();
-            assert!(!db.heartbeat(T + 100, D).unwrap());
-            assert!(db.heartbeat(T + 4000, D).unwrap());
-            assert_eq!(db.gap().unwrap(), Some(Gap { start: T + 100, end: T + 4000 }));
+            assert!(!db.heartbeat(T + 100, D, None).unwrap());
+            assert!(db.heartbeat(T + 4000, D, None).unwrap());
+            assert_eq!(db.gap().unwrap(), Some(Gap { start: T + 100, end: T + 4000, idle: false }));
             db.resolve_gap(keep, T + 4010, D).unwrap();
             assert!(db.gap().unwrap().is_none());
             assert!(db.running().unwrap().is_some());
@@ -892,11 +927,35 @@ mod tests {
     }
 
     #[test]
+    fn idle_time_is_asked_about_and_ends_when_the_user_is_back() {
+        let db = Db::memory();
+        let beat = |at: i64, idle: i64| db.heartbeat(T + at, D, Some(idle)).unwrap();
+        db.start(D, 0, T, D).unwrap();
+        // Time before the start does not count as away.
+        assert!(!beat(100, 5000));
+        for at in (120..=800).step_by(20) {
+            beat(at, at - 100);
+        }
+        assert_eq!(db.gap().unwrap(), Some(Gap { start: T + 100, end: T + 800, idle: true }));
+        assert!(!beat(820, 5));
+        assert!(!beat(840, 0));
+        db.resolve_gap(false, T + 850, D).unwrap();
+        let day = db.day(D).unwrap();
+        assert_eq!(day.lines[0].seconds, 100);
+        assert_eq!(db.running().unwrap().unwrap().start, T + 800);
+
+        db.set_setting("idle", "0").unwrap();
+        for at in (860..=3000).step_by(20) {
+            assert!(!beat(at, at));
+        }
+    }
+
+    #[test]
     fn gap_overnight_stops_the_timer() {
         let db = Db::memory();
         db.start(D, 0, T, D).unwrap();
-        db.heartbeat(T + 100, D).unwrap();
-        db.heartbeat(T + 60_000, "2026-12-29").unwrap();
+        db.heartbeat(T + 100, D, None).unwrap();
+        db.heartbeat(T + 60_000, "2026-12-29", None).unwrap();
         db.resolve_gap(false, T + 60_005, "2026-12-29").unwrap();
         assert!(db.running().unwrap().is_none());
         assert_eq!(secs(&db, D, 0), 100);
@@ -907,8 +966,8 @@ mod tests {
         let db = Db::memory();
         db.start(D, 0, T, D).unwrap();
         db.pause(T + 100).unwrap();
-        db.heartbeat(T + 200, D).unwrap();
-        db.heartbeat(T + 60_000, "2026-12-29").unwrap();
+        db.heartbeat(T + 200, D, None).unwrap();
+        db.heartbeat(T + 60_000, "2026-12-29", None).unwrap();
         assert!(db.open_break().unwrap().is_none());
         assert_eq!(db.day(D).unwrap().breaks[0].end, Some(T + 200));
     }

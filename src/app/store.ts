@@ -18,9 +18,10 @@ export interface AppState {
   today: string;
   running: Running | null;
   onBreak: { lineId: number | null; day: string; start: number } | null;
-  gap: { start: number; end: number } | null;
+  gap: { start: number; end: number; idle: boolean } | null;
   last: { position: number; project: string; task: string } | null;
   prefill: boolean;
+  idleMinutes: number | null;
   lang: Lang | null;
 }
 export interface Line {

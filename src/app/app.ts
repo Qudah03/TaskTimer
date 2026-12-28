@@ -70,11 +70,12 @@ export class App {
   protected readonly gapText = computed(() => {
     const s = this.store.state();
     if (!s?.gap || !s.running) return null;
-    const { start, end } = s.gap;
+    const { start, end, idle } = s.gap;
     const lang = this.store.lang();
     const days = [start, end].map((x) => isoDate(new Date(x * 1000)));
     const [a, b] = [start, end].map((x, i) => (days[0] === days[1] ? clock(x) : `${longDate(days[i], lang)}, ${clock(x)}`));
-    return this.t().awayText(this.store.name(s.running), this.t().awayWhen(a, b), hm(end - start));
+    const text = idle ? this.t().idleText : this.t().awayText;
+    return text(this.store.name(s.running), this.t().awayWhen(a, b), hm(end - start));
   });
 
   constructor() {
