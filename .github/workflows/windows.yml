@@ -63,9 +63,6 @@ jobs:
           $app.Refresh()
           $window = $app.MainWindowHandle
           function Press($name) {
-            # A press right after the first look at the window can get lost.
-            [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Out-Null
-            Start-Sleep 1
             $is = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
             foreach ($i in 1..20) {
               $b = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', $is)
@@ -96,6 +93,9 @@ jobs:
             return $false
           }
           $full = Look 'Full'
+          # The first press from this tool sometimes never reaches the page, so it gets a second try.
+          Press 'Shrink to a widget'; Start-Sleep 3
+          if ((Look 'First press').Width -eq $full.Width) { Write-Host 'The first press was lost' } else { Press 'Open the full window'; Start-Sleep 1 }
           foreach ($i in 1..6) {
             Press 'Shrink to a widget'
             if (!(Await "Widget $i" { param($w) $w.Height -le 330 -and $w.Width -le 260 -and $w.Top })) { $problems += "widget $i"; break }
