@@ -4,7 +4,21 @@ A desktop time tracker: a sheet of rows per day, each with a project, a task, a
 note and a timer. In English and German. Rust and SQLite behind an Angular
 interface, held together by [Tauri](https://tauri.app).
 
-## Run it
+## Install it
+
+Download `Stint_…_x64-setup.exe` from [Releases](https://github.com/Qudah03/TaskTimer/releases). It
+asks whether to install for everyone on the PC (needs an administrator) or only for you. The installer
+isn't signed yet, so Windows may warn: choose "More info", then "Run anyway".
+
+For IT, a silent install for all users, from an administrator prompt:
+
+```bat
+Stint_0.1.0_x64-setup.exe /S /AllUsers
+```
+
+Each person's hours stay in their own Windows account.
+
+## Build it
 
 You need [Node 22+](https://nodejs.org), [Rust](https://rustup.rs) and the
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system. On Windows
@@ -22,6 +36,10 @@ Tests:
 npm test
 npm run build && cd src-tauri && cargo test   # the Rust side needs the built interface
 ```
+
+Every push to `main` is built, installed and started on Windows by GitHub Actions. To publish a
+version, set it in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push
+a tag such as `v0.1.0`.
 
 ## How time is kept
 
