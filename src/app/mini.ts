@@ -16,7 +16,9 @@ const MINUTES = 60;
     <div class="dial" [title]="t().dragBar">
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle class="hour" cx="50" cy="50" r="46" pathLength="60" stroke-dasharray="0.35 0.65" />
-        <circle class="done" cx="50" cy="50" r="46" pathLength="60" [attr.stroke-dasharray]="ticks()" />
+        @if (mode() !== 'off') {
+          <circle class="done" cx="50" cy="50" r="46" pathLength="60" [attr.stroke-dasharray]="ticks()" />
+        }
       </svg>
       <span class="figure">{{ time() }}</span>
       <span class="today">{{ mode() === 'break' ? t().onBreak : t().todayTotal(today()) }}</span>
@@ -79,7 +81,7 @@ export class Mini extends Clock {
   });
   /** One tick for every minute of the current hour; the first shows at once. */
   protected readonly ticks = computed(() => {
-    const n = this.mode() === 'off' ? 0 : (Math.floor(Math.max(0, this.seconds()) / 60) % MINUTES) + 1;
+    const n = (Math.floor(Math.max(0, this.seconds()) / 60) % MINUTES) + 1;
     return `${'0.35 0.65 '.repeat(n)}0 ${MINUTES}`;
   });
   protected readonly today = computed(() => {
