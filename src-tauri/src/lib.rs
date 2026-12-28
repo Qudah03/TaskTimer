@@ -191,8 +191,9 @@ fn export_entries(s: S, path: PathBuf, from: String, to: String) -> Res<()> {
     export::write(&path, &entries, lang::german())
 }
 
+/// Says whether the widget is see-through.
 #[tauri::command]
-fn set_mini(s: S, bar: State<Bar>, window: WebviewWindow, on: bool, zoom: f64) -> Res<()> {
+fn set_mini(s: S, bar: State<Bar>, window: WebviewWindow, on: bool, zoom: f64) -> Res<bool> {
     let mut full = bar.0.lock().unwrap_or_else(|p| p.into_inner());
     let fail = |e: tauri::Error| t!("The window could not be changed: {e}", "Das Fenster ließ sich nicht ändern: {e}");
     match (on, full.is_some()) {
@@ -203,7 +204,7 @@ fn set_mini(s: S, bar: State<Bar>, window: WebviewWindow, on: bool, zoom: f64) -
         }
         _ => {}
     }
-    Ok(())
+    Ok(on && mini::glass(&window, true))
 }
 
 fn beat(app: &AppHandle) {
@@ -242,6 +243,9 @@ pub fn run() {
             app.manage(Store(Mutex::new(db)));
             app.manage(Bar(Mutex::new(None)));
             let handle = app.handle().clone();
+            if let Some(w) = app.get_webview_window("main") {
+                mini::paint(&w)?;
+            }
             beat(&handle);
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(20));

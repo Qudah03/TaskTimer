@@ -1,11 +1,14 @@
-//! The corner bar: the main window itself, shrunk and kept on top. A second
+//! The corner widget: the main window itself, shrunk and kept on top. A second
 //! window would load the interface twice.
 
 use crate::db::Db;
-use tauri::{LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewWindow};
+use tauri::{window::Color, LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewWindow};
 
-const BAR: LogicalSize<f64> = LogicalSize::new(408.0, 52.0);
+const BAR: LogicalSize<f64> = LogicalSize::new(208.0, 276.0);
 const MARGIN: f64 = 12.0;
+/// `--paper` in tokens.css. The window can be see-through, so the full one is painted.
+const PAPER: Color = Color(0xed, 0xf1, 0xee, 0xff);
+const CLEAR: Color = Color(0, 0, 0, 0);
 const SPOT: &str = "mini_spot";
 
 /// What the full window looked like, to bring it back the same.
@@ -15,7 +18,7 @@ pub struct Full {
     maximized: bool,
 }
 
-/// The spot the user dragged the bar to, if all of it is still on a screen.
+/// The spot the user dragged the widget to, if all of it is still on a screen.
 /// Otherwise the bottom right corner of this one.
 fn place(saved: Option<(i32, i32)>, bar: PhysicalSize<u32>, areas: &[PhysicalRect<i32, u32>], here: PhysicalRect<i32, u32>, margin: i32) -> PhysicalPosition<i32> {
     let (w, h) = (bar.width as i32, bar.height as i32);
@@ -29,8 +32,8 @@ fn place(saved: Option<(i32, i32)>, bar: PhysicalSize<u32>, areas: &[PhysicalRec
         return PhysicalPosition::new(x, y);
     }
     PhysicalPosition::new(
-        here.position.x + here.size.width as i32 - w - margin,
-        here.position.y + here.size.height as i32 - h - margin,
+        (here.position.x + here.size.width as i32 - w - margin).max(here.position.x),
+        (here.position.y + here.size.height as i32 - h - margin).max(here.position.y),
     )
 }
 
@@ -40,7 +43,7 @@ fn saved_spot(db: &Db) -> Option<(i32, i32)> {
     Some((x.parse().ok()?, y.parse().ok()?))
 }
 
-/// `zoom` is the zoom of the page, which the bar has to grow with.
+/// `zoom` is the zoom of the page, which the widget has to grow with.
 pub fn shrink(w: &WebviewWindow, db: &Db, zoom: f64) -> tauri::Result<Full> {
     let maximized = w.is_maximized()?;
     if maximized {
@@ -61,6 +64,7 @@ fn resize_to_bar(w: &WebviewWindow, db: &Db, zoom: f64) -> tauri::Result<()> {
     let bar = LogicalSize::new(BAR.width * zoom, BAR.height * zoom);
     w.set_min_size(Some(bar))?;
     w.set_decorations(false)?;
+    w.set_background_color(Some(CLEAR))?;
     w.set_always_on_top(true)?;
     fix_size(w, Some(bar))?;
     w.set_size(bar)?;
@@ -71,13 +75,44 @@ fn resize_to_bar(w: &WebviewWindow, db: &Db, zoom: f64) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Covers the desktop behind the full window.
+pub fn paint(w: &WebviewWindow) -> tauri::Result<()> {
+    w.set_background_color(Some(PAPER))
+}
+
+/// Windows 11 can blur what is behind the window and round its corners. False
+/// where it can't: there the page draws a solid widget with its own corners.
+#[cfg(windows)]
+pub fn glass(w: &WebviewWindow, on: bool) -> bool {
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(window: *mut std::ffi::c_void, attribute: u32, value: *const i32, size: u32) -> i32;
+    }
+    const CORNERS: u32 = 33;
+    const BACKDROP: u32 = 38;
+    let Ok(window) = w.hwnd() else { return false };
+    // SAFETY: the window exists and both attributes take one 32 bit value.
+    let set = |attribute, value: i32| unsafe { DwmSetWindowAttribute(window.0, attribute, &value, 4) == 0 };
+    // Round corners and acrylic, or the system's own choice and nothing.
+    let (corners, backdrop) = if on { (2, 3) } else { (0, 1) };
+    let done = set(BACKDROP, backdrop) && set(CORNERS, corners);
+    // Elsewhere the system's shadow is a square around the round widget.
+    let _ = w.set_shadow(done || !on);
+    done
+}
+
+#[cfg(not(windows))]
+pub fn glass(_: &WebviewWindow, _: bool) -> bool {
+    false
+}
+
 /// GTK ignores new sizes for a window that can't be resized, so Linux gets an
 /// upper limit instead.
 fn fix_size(w: &WebviewWindow, at: Option<LogicalSize<f64>>) -> tauri::Result<()> {
     if cfg!(target_os = "linux") { w.set_max_size(at) } else { w.set_resizable(at.is_none()) }
 }
 
-/// Back to the full window, remembering where the bar was.
+/// Back to the full window, remembering where the widget was.
 pub fn grow(w: &WebviewWindow, db: &Db, full: &Full) -> tauri::Result<()> {
     if let Ok(p) = w.outer_position() {
         let _ = db.set_setting(SPOT, &format!("{},{}", p.x, p.y));
@@ -86,6 +121,8 @@ pub fn grow(w: &WebviewWindow, db: &Db, full: &Full) -> tauri::Result<()> {
 }
 
 fn restore(w: &WebviewWindow, full: &Full) -> tauri::Result<()> {
+    glass(w, false);
+    paint(w)?;
     fix_size(w, None)?;
     w.set_always_on_top(false)?;
     w.set_decorations(true)?;
@@ -109,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_never_opens_off_screen() {
+    fn the_widget_never_opens_off_screen() {
         let bar = PhysicalSize::new(368, 52);
         let (left, main) = (area(-1920, 0, 1920, 1040), area(0, 0, 1920, 1040));
         let corner = PhysicalPosition::new(1920 - 368 - 12, 1040 - 52 - 12);
@@ -117,8 +154,10 @@ mod tests {
         assert_eq!(at(None, &[main]), corner);
         assert_eq!(at(Some((40, 50)), &[main]), PhysicalPosition::new(40, 50));
         assert_eq!(at(Some((-1000, 50)), &[left, main]), PhysicalPosition::new(-1000, 50));
-        // That screen was unplugged, or the bar would hang over an edge.
+        // That screen was unplugged, or it would hang over an edge.
         assert_eq!(at(Some((-1000, 50)), &[main]), corner);
         assert_eq!(at(Some((1700, 50)), &[main]), corner);
+        // Zoomed in on a small screen: the top with the buttons stays reachable.
+        assert_eq!(place(None, PhysicalSize::new(624, 828), &[], area(0, 0, 1280, 720), 12), PhysicalPosition::new(644, 0));
     }
 }

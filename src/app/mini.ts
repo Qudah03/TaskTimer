@@ -1,16 +1,26 @@
 import { ChangeDetectionStrategy, Component, computed, effect } from '@angular/core';
 import { Clock } from './clock';
 import { Icon } from './icon';
+import { hm } from './time';
 
-/** The clock as a small bar that stays on top of other windows. */
+const MINUTES = 60;
+
+/** The clock as a small widget that stays on top of other windows. */
 @Component({
   selector: 'app-mini',
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { role: 'main' },
+  host: { role: 'main', 'data-tauri-drag-region': 'deep', '[class.glass]': 'store.glass()' },
   template: `
     <h1 class="sr">Stint</h1>
-    <span class="figure" data-tauri-drag-region [title]="t().dragBar">{{ time() }}</span>
+    <div class="dial" [title]="t().dragBar">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="hour" cx="50" cy="50" r="46" pathLength="60" stroke-dasharray="0.35 0.65" />
+        <circle class="done" cx="50" cy="50" r="46" pathLength="60" [attr.stroke-dasharray]="ticks()" />
+      </svg>
+      <span class="figure">{{ time() }}</span>
+      <span class="today">{{ mode() === 'break' ? t().onBreak : t().todayTotal(today()) }}</span>
+    </div>
     <select #s [attr.aria-label]="t().chooseTask" [title]="current()?.name ?? ''" (change)="pick(s)">
       @if (!listed()) {
         <option value="" selected>{{ current()?.name ?? t().chooseTask }}</option>
@@ -19,6 +29,7 @@ import { Icon } from './icon';
         <option [value]="r.position" [selected]="r.position === current()?.position">{{ r.name }}</option>
       }
     </select>
+    <div class="actions">
     @switch (mode()) {
       @case ('running') {
         <button class="primary" [attr.aria-label]="t().pause" [title]="t().pause" (click)="store.run('pause_timer')"><app-icon name="pause" /></button>
@@ -34,7 +45,8 @@ import { Icon } from './icon';
         }
       }
     }
-    <button class="plain" [attr.aria-label]="t().fullWindow" [title]="t().fullWindow" (click)="store.setMini(false)"><app-icon name="grow" /></button>
+    </div>
+    <button class="plain grow" [attr.aria-label]="t().fullWindow" [title]="t().fullWindow" (click)="store.setMini(false)"><app-icon name="grow" /></button>
     <span class="sr" role="status">{{ says() }}</span>
   `,
 })
@@ -60,6 +72,21 @@ export class Mini extends Clock {
     return row ? { position: row.position, name: this.store.name(row) } : undefined;
   });
   protected readonly listed = computed(() => this.rows().some((r) => r.position === this.current()?.position));
+
+  private readonly seconds = computed(() => {
+    const pause = this.store.state()?.onBreak;
+    return pause ? this.store.now() - pause.start : this.store.runningTotal();
+  });
+  /** One tick for every minute of the current hour; the first shows at once. */
+  protected readonly ticks = computed(() => {
+    const n = this.mode() === 'off' ? 0 : (Math.floor(Math.max(0, this.seconds()) / 60) % MINUTES) + 1;
+    return `${'0.35 0.65 '.repeat(n)}0 ${MINUTES}`;
+  });
+  protected readonly today = computed(() => {
+    const sheet = this.store.day();
+    const live = this.store.state()?.running?.day === sheet?.day ? this.store.runningSeconds() : 0;
+    return hm((sheet?.lines ?? []).reduce((sum, l) => sum + l.seconds, 0) + live);
+  });
 
   constructor() {
     super();

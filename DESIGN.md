@@ -15,6 +15,7 @@ the screen answers one question at a glance: is the clock running, and for what?
 4. **Solid shapes are recorded time, outlines are containers or breaks.** This holds for the
    ruler, the icons and the app icon.
 5. **Flat.** No gradients, shadows, blur or tint-on-tint cards. Structure comes from lines and space.
+   The corner widget is the one exception, see Windows.
 6. **Motion only answers an action**, takes 120 ms, and is off when the system asks for less.
    The one confirmation is the check mark that appears when a note is saved.
 7. **Light only.**
@@ -49,8 +50,11 @@ The layout works from 320 px wide and at 300% zoom. Below 640 px, rows stack the
 and buttons keep only their icon, with the name still read out. Content stops widening at 1216 px.
 Check both languages: German runs longer.
 
-The corner bar is 408 by 52 px and grows with the zoom. It holds the clock, one list and at most three
-buttons; anything more belongs in the full window. It fills with amber like the band.
+The corner widget is 208 by 276 px and grows with the zoom. It holds the clock, one list and at most three
+buttons; anything more belongs in the full window. It fills with amber like the band. The 60 ticks around the
+clock are the minutes of the current hour. It floats over other programs, so it follows Windows rather than
+the rest of Stint: 8 px corners, round buttons, and on Windows 11 the system's own blurred glass. `--glass`
+keeps enough colour for the text to stay readable over anything. Where there is no glass, it is solid.
 
 ## Words
 

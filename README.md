@@ -18,11 +18,11 @@ Stint_0.2.0_x64-setup.exe /S /AllUsers
 
 Each person's hours stay in their own Windows account.
 
-## The corner bar
+## The corner widget
 
-The button at the top right shrinks Stint to a small bar in the corner of the screen that stays on top
+The button at the top right shrinks Stint to a small widget in the corner of the screen that stays on top
 of other windows. It shows the clock, pauses, stops and continues it, and its list starts any of today's
-tasks. Drag it by the time; Stint remembers where you put it.
+tasks. The ticks around the time are the minutes of the current hour. Drag it anywhere; Stint remembers where you put it.
 
 ## Build it
 
@@ -87,7 +87,7 @@ One file, `stint.db`, on this computer only. To back up, copy it while Stint is 
 | `src/app/store.ts` | Shared state; every change goes through here |
 | `src/app/i18n.ts`, `src-tauri/src/lang.rs` | Texts in English and German |
 | `src-tauri/src/idle.rs` | Time without keyboard or mouse |
-| `src/app/mini.ts`, `src-tauri/src/mini.rs` | The corner bar: what it shows, and shrinking the window |
+| `src/app/mini.ts`, `src-tauri/src/mini.rs` | The corner widget: what it shows, and shrinking the window |
 | `src/app/clock.ts` | The band that shows, pauses and stops the clock |
 | `src/app/day.ts`, `row.ts`, `ruler.ts` | Day sheet |
 | `src/app/timesheet.ts`, `projects.ts`, `import.ts` | The other tabs |
